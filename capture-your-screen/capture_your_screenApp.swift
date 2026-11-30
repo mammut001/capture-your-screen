@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
 
         launchAtLoginManager.refreshStatus()
+        _ = UpdateController.shared  // starts Sparkle's scheduled checks
 
         Task { @MainActor [weak self] in
             await self?.screenshotStore.refreshHistory()
@@ -85,8 +86,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             self?.viewModel.refreshPermissionStatus()
         }
 
+        // Keep App Nap away from the hotkey listener, but never block idle
+        // system sleep: `.userInitiated` alone held a sleep assertion forever.
         hotkeyActivity = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated],
+            options: [.userInitiatedAllowingIdleSystemSleep],
             reason: "Listen for global screenshot hotkey"
         )
         hotkeyManager.ensureRegistered()

@@ -4,6 +4,7 @@ import AppKit
 struct MenuBarView: View {
     @EnvironmentObject var viewModel: MenuBarViewModel
     @EnvironmentObject var appDelegate: AppDelegate
+    @ObservedObject private var updateController = UpdateController.shared
     @EnvironmentObject var hotkeyManager: HotkeyManager
     @Environment(\.dismiss) private var dismiss: DismissAction
     @State private var showingDatePicker: Bool = false
@@ -202,6 +203,11 @@ struct MenuBarView: View {
 
             if viewModel.permissionStatus == .denied {
                 permissionWarningBanner
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            if let version = updateController.pendingUpdateVersion {
+                updateAvailableBanner(version: version)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -496,6 +502,37 @@ struct MenuBarView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+    }
+
+    private func updateAvailableBanner(version: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "arrow.down.circle.fill")
+                .font(.system(size: 14))
+                .foregroundColor(.accentColor)
+
+            Text("Capture Your Screen \(version) is available.")
+                .font(.caption)
+                .foregroundColor(.primary)
+
+            Spacer()
+
+            Button(action: { updateController.checkForUpdates() }) {
+                Text("Update")
+                    .font(.caption.bold())
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.accentColor.opacity(0.10))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.accentColor.opacity(0.30), lineWidth: 1)
+                )
+        )
     }
 
     private var permissionWarningBanner: some View {
@@ -1285,10 +1322,19 @@ struct CompactCalendarView: View {
 // MARK: - Settings View
 
 struct SettingsView: View {
+    private var updateStatusText: String {
+        var text = "Version \(updateController.currentVersion)"
+        if let date = updateController.lastUpdateCheckDate {
+            text += " · Last checked \(date.formatted(.relative(presentation: .named)))"
+        }
+        return text
+    }
+
     @EnvironmentObject var viewModel: MenuBarViewModel
     @EnvironmentObject var hotkeyManager: HotkeyManager
     @EnvironmentObject var launchAtLoginManager: LaunchAtLoginManager
     @State private var showHotkeySettings: Bool = false
+    @ObservedObject private var updateController = UpdateController.shared
     var onClose: () -> Void = {}
 
     var body: some View {
@@ -1305,6 +1351,28 @@ struct SettingsView: View {
                 .padding(.vertical, 4)
                 .padding(.horizontal, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if updateController.isActive {
+                GroupBox(label: Label("Updates", systemImage: "arrow.down.circle")) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Toggle("Check for Updates Automatically", isOn: $updateController.automaticallyChecksForUpdates)
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                            Spacer()
+                            Button("Check Now") { updateController.checkForUpdates() }
+                                .buttonStyle(.bordered)
+                                .disabled(!updateController.canCheckForUpdates)
+                        }
+                        Text(updateStatusText)
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
 
             GroupBox(label: Label("Screenshot Shortcut", systemImage: "keyboard")) {

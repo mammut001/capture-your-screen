@@ -17,5 +17,15 @@
     <key>NSScreenCaptureUsageDescription</key>
     <string>Capture Your Screen needs permission to capture your screen when you use the screenshot hotkey.</string>
 
+    <!-- Sparkle in-app updates: feed lives next to each GitHub release -->
+    <key>SUFeedURL</key>
+    <string>https://github.com/mammut001/capture-your-screen/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>vVJp79aO1E1WJjO6llo2+00cxmu6EV03Ps7JHo+i7ZA=</string>
+    <key>SUEnableInstallerLauncherService</key>
+    <true/>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+
 </dict>
 </plist>
