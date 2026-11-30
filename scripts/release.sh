@@ -45,6 +45,22 @@ MIN_OS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$PLIST")"
 [[ "$BUILD" =~ ^[0-9]+$ ]] || { echo "CFBundleVersion must be an integer: $BUILD" >&2; exit 1; }
 echo "==> Version $VERSION ($BUILD)"
 
+# Xcode leaves Sparkle's nested helpers with their upstream signature; notarization
+# needs them re-signed with our Developer ID + timestamp (inside-out), then the app.
+echo "==> Re-signing Sparkle"
+IDENTITY="Developer ID Application: DONG PEI ($TEAM)"
+SPK="$APP/Contents/Frameworks/Sparkle.framework"
+ENT="$OUT/app.entitlements"
+codesign -d --entitlements :- "$APP" > "$ENT" 2>/dev/null
+CS=(codesign -f -s "$IDENTITY" -o runtime --timestamp)
+"${CS[@]}" "$SPK/Versions/B/XPCServices/Installer.xpc"
+"${CS[@]}" --preserve-metadata=entitlements "$SPK/Versions/B/XPCServices/Downloader.xpc"
+"${CS[@]}" "$SPK/Versions/B/Autoupdate"
+"${CS[@]}" "$SPK/Versions/B/Updater.app"
+"${CS[@]}" "$SPK"
+"${CS[@]}" --entitlements "$ENT" "$APP"
+codesign --verify --deep --strict "$APP"
+
 if codesign -d --entitlements - "$APP" 2>&1 | grep -q get-task-allow; then
   echo "get-task-allow entitlement present; refusing to notarize" >&2; exit 1
 fi
