@@ -130,6 +130,10 @@ final class MenuBarViewModel: ObservableObject {
         return status
     }
 
+    func relaunchApp() {
+        captureCoordinator.permissionManager.relaunchApp()
+    }
+
     func openPermissionSettings() {
         captureCoordinator.permissionManager.openScreenRecordingSettings()
     }

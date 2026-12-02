@@ -541,14 +541,21 @@ struct MenuBarView: View {
                 .font(.system(size: 14))
                 .foregroundColor(.orange)
 
-            Text("Enable Screen Recording for this app, then fully quit and reopen it.")
+            Text("Turn on Screen Recording for this app. Already on? Restart the app.")
                 .font(.caption)
                 .foregroundColor(.primary)
 
             Spacer()
 
             Button(action: { viewModel.openPermissionSettings() }) {
-                Text("Fix Permission")
+                Text("Open Settings")
+                    .font(.caption.bold())
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+
+            Button(action: { viewModel.relaunchApp() }) {
+                Text("Restart")
                     .font(.caption.bold())
             }
             .buttonStyle(.borderedProminent)

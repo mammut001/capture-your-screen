@@ -90,7 +90,22 @@ final class CaptureCoordinator: ObservableObject {
         if permissionStatus != status {
             permissionStatus = status
         }
+        // Preflight can say "denied" while capture actually works; confirm with
+        // ScreenCaptureKit in the background and clear the banner if so.
+        if status == .denied {
+            Task { [weak self] in await self?.verifyPermissionWithScreenCaptureKit() }
+        }
         return status
+    }
+
+    /// Returns the status after asking ScreenCaptureKit directly.
+    @discardableResult
+    func verifyPermissionWithScreenCaptureKit() async -> PermissionStatus {
+        if await permissionManager.verifyWithScreenCaptureKit() {
+            if permissionStatus != .granted { permissionStatus = .granted }
+            return .granted
+        }
+        return permissionManager.refresh()
     }
 
     // MARK: - Public API
@@ -122,14 +137,20 @@ final class CaptureCoordinator: ObservableObject {
             return
         }
 
-        var status = refreshPermissionStatus()
-        if status != .granted {
-            _ = permissionManager.requestScreenRecordingAccess()
-            status = refreshPermissionStatus()
-            if status != .granted {
-                permissionManager.showPermissionAlert()
-                return
+        if refreshPermissionStatus() != .granted {
+            // Don't trust preflight alone: ask ScreenCaptureKit, then retry.
+            Task { [weak self] in
+                guard let self else { return }
+                if await self.verifyPermissionWithScreenCaptureKit() == .granted {
+                    self.startCapture()
+                    return
+                }
+                _ = self.permissionManager.requestScreenRecordingAccess()
+                if self.refreshPermissionStatus() != .granted {
+                    self.permissionManager.showPermissionAlert()
+                }
             }
+            return
         }
 
         guard let screen = activeCaptureScreen() else { return }
@@ -618,6 +639,7 @@ final class CaptureCoordinator: ObservableObject {
     private func handlePermissionRevoked() {
         logger.warning("Screen Recording access declined by TCC; prompting user to re-grant")
         lastError = ScreenCaptureError.permissionDenied
+        permissionManager.invalidateVerification()
         _ = permissionManager.requestScreenRecordingAccess()
         _ = refreshPermissionStatus()
         permissionManager.showPermissionAlert()

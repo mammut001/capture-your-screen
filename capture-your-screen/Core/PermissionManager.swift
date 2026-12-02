@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import CoreGraphics
+import ScreenCaptureKit
 
 /// Tracks Screen Recording permission state. Must be a class (not struct) because
 /// it is stored as a `let` in CaptureCoordinator and needs shared mutability.
@@ -20,10 +21,44 @@ final class PermissionManager {
     /// - `.notDetermined`: CGPreflight returns false AND we haven't requested yet
     /// - `.denied`: CGPreflight returns false AND we have already requested
     var screenRecordingStatus: PermissionStatus {
-        if CGPreflightScreenCaptureAccess() {
+        if verifiedByScreenCaptureKit || CGPreflightScreenCaptureAccess() {
             return .granted
         }
         return hasRequestedAccess ? .denied : .notDetermined
+    }
+
+    /// Set when ScreenCaptureKit itself confirmed access. `CGPreflightScreenCaptureAccess()`
+    /// caches its answer per process and is often still false after the user turns
+    /// the switch on (or after an update replaced the app), even though capture works.
+    private(set) var verifiedByScreenCaptureKit = false
+
+    /// Ask ScreenCaptureKit directly — the source of truth for whether capture works.
+    /// Only call once access has been requested, so it never triggers a first-time prompt.
+    func verifyWithScreenCaptureKit() async -> Bool {
+        do {
+            _ = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            verifiedByScreenCaptureKit = true
+            hasRequestedAccess = true
+            return true
+        } catch {
+            verifiedByScreenCaptureKit = false
+            return false
+        }
+    }
+
+    /// Forget a previous positive check (capture was refused after all).
+    func invalidateVerification() {
+        verifiedByScreenCaptureKit = false
+    }
+
+    /// Quit and reopen the app so macOS applies a newly granted permission.
+    func relaunchApp() {
+        let bundlePath = Bundle.main.bundlePath
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", bundlePath]
+        try? task.run()
+        NSApp.terminate(nil)
     }
 
     /// Re-evaluate TCC state. Call after returning from System Settings or when the app becomes active.
