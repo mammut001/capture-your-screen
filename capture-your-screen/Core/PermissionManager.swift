@@ -94,15 +94,17 @@ final class PermissionManager {
         alert.messageText = "Screen Recording Permission Required"
         alert.informativeText =
             "Capture Your Screen needs Screen Recording permission to capture your screen.\n\n" +
-            "1. Open System Settings → Privacy & Security → Screen Recording\n" +
-            "2. Enable “capture-your-screen” (or “Capture Your Screen”)\n" +
-            "3. Fully quit this app from the menu bar, then open it again\n\n" +
-            "macOS only applies Screen Recording permission after a restart of the app."
+            "1. Click Open System Settings and turn on “capture-your-screen”.\n" +
+            "2. Come back and click Restart App.\n\n" +
+            "If the switch is already on, just click Restart App."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Restart App")
         alert.addButton(withTitle: "Cancel")
-        if alert.runModal() == .alertFirstButtonReturn {
-            openScreenRecordingSettings()
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: openScreenRecordingSettings()
+        case .alertSecondButtonReturn: relaunchApp()
+        default: break
         }
     }
 }

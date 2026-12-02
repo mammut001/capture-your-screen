@@ -11,7 +11,7 @@
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black?logo=apple)
 ![Universal](https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-555)
 ![Notarized](https://img.shields.io/badge/notarized-by%20Apple-2ea44f)
-![No network](https://img.shields.io/badge/network%20access-none-2ea44f)
+![Auto-update](https://img.shields.io/badge/updates-automatic-2ea44f)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
 
 </div>
@@ -38,7 +38,7 @@ Move the pointer over any window and the selection snaps to it. Press Enter to c
 Every capture goes into a history in the menu bar, grouped by day. Jump to any date on the calendar, step through the days you took screenshots, search, pin the ones you need, and copy any shot back to the clipboard with one click. Files are saved into dated folders you choose, and that folder can be in iCloud Drive.
 
 **🔒 It's private by design.**
-The app runs in the macOS sandbox with **no network entitlement**. It has no accounts, no uploads and no analytics, and it cannot connect to the internet at all.
+The app runs in the macOS sandbox. It has no accounts, no uploads and no analytics. Its only network access is the update check, which downloads a small `appcast.xml` from this repo's GitHub Releases. Your screenshots never leave your Mac.
 
 ## Features
 
@@ -50,6 +50,7 @@ The app runs in the macOS sandbox with **no network entitlement**. It has no acc
 - **Menu bar history** grouped by day, with a calendar, Today / Yesterday filters, search and pinning
 - **Safe delete**: deleted screenshots go to the Trash, so they can be recovered
 - **PNG or JPEG**, a custom save folder, a customizable global hotkey, and launch at login
+- **Automatic updates** via [Sparkle](https://sparkle-project.org): a row in the menu bar panel tells you when a new version is out, and every update is signature-checked before it installs
 - **Universal build** for Apple Silicon and Intel, signed and notarized by Apple
 
 ## Keyboard shortcuts
@@ -68,10 +69,24 @@ The app runs in the macOS sandbox with **no network entitlement**. It has no acc
 1. Download `capture-your-screen-<version>-macos.zip` from the [latest release](https://github.com/mammut001/capture-your-screen/releases/latest).
 2. Unzip it and drag **capture-your-screen.app** into **Applications**.
 3. Open it. A camera icon appears in the menu bar.
-4. On the first capture, macOS asks for **Screen Recording** permission. Enable it in **System Settings → Privacy & Security → Screen Recording**, then quit and reopen the app.
+4. On the first capture, macOS asks for **Screen Recording** permission. Turn on **capture-your-screen** in **System Settings → Privacy & Security → Screen Recording**, then click **Restart** in the app's banner (or **Restart App** in the dialog).
 5. Choose where screenshots are saved when prompted. `~/Pictures/Screenshots` or an iCloud Drive folder both work well.
 
-> **Upgrading from 1.2.x or earlier?** Starting with 1.3.0 the app is signed with a Developer ID, so macOS asks for Screen Recording permission once more after you upgrade.
+From 1.4.0 on, the app updates itself, so you only install it by hand once.
+
+> **Upgrading from 1.3.1 or earlier?** Those versions can't update themselves, so download the latest release once by hand. If you're coming from 1.2.x, macOS also asks for Screen Recording permission again, because 1.3.0 switched to Developer ID signing.
+
+<details>
+<summary><b>The Screen Recording switch is on, but the app still says it needs permission</b></summary>
+
+macOS ties the permission to the app's code signature. If another copy of the app with a different signature (for example, a build you compiled yourself) was granted access, the switch you see belongs to that copy. Reset it and grant access again:
+
+```bash
+tccutil reset ScreenCapture doge.capture-your-screen
+```
+
+Then take a screenshot, turn the switch on when asked, and click **Restart**.
+</details>
 
 **Requirements:** macOS 14 Sonoma or later.
 
@@ -121,6 +136,10 @@ open capture-your-screen.xcodeproj   # run the "capture-your-screen" scheme
 
 bash scripts/build_helper.sh         # builds and self-tests the CLI helper
 ```
+
+Debug builds use the bundle ID `doge.capture-your-screen.debug`, so running from Xcode never takes over the Screen Recording permission of the installed app.
+
+To publish a release, bump `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` (X.Y.Z → X·10000 + Y·100 + Z, which Sparkle compares) and `helperVersion`, then run `scripts/release.sh`. It builds, signs, notarizes and writes `appcast.xml`. Upload the app zip, the helper and `appcast.xml` to the GitHub release.
 
 The code is organized into `Capture/` (freeze-frame overlay and window snapping), `Annotation/` (editor, renderer, compositor), `MenuBar/` (history panel and settings) and `capture-screen-helper/` (the CLI tool). Real screen capture isn't exercised in headless CI, because macOS Screen Recording consent is interactive.
 

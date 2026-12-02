@@ -41,7 +41,9 @@ final class CalendarInteractionTests: XCTestCase {
 private struct CalendarProbeHost: View {
     let onSelect: (Date) -> Void
     let today: Date
-    @State var month = Calendar.current.startOfMonth(for: Date())
+    // Last month: every day is in the past, so all cells are clickable
+    // (future days are disabled, which made this flaky early in a month).
+    @State var month = Calendar.current.date(byAdding: .month, value: -1, to: Calendar.current.startOfMonth(for: Date()))!
     @State var selected = Date()
     var body: some View {
         CompactCalendarView(visibleMonth: $month, selectedDate: $selected, datesWithScreenshots: [today: 3],
