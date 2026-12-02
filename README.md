@@ -24,6 +24,8 @@
   Enter → Annotate → arrow + blur → Copy.
 -->
 
+<p align="center"><img src="docs/media/menu-bar-panel.png" width="420" alt="The Capture Your Screen menu bar panel: a Take Screenshot button, search, Today and Yesterday filters, a date picker, and the day's captures with Copy and Finder buttons"></p>
+
 ---
 
 ## Why another screenshot app?
