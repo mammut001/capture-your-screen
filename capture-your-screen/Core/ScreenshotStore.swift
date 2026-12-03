@@ -432,6 +432,7 @@ final class ScreenshotStore: ObservableObject {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.writeObjects([image])
+        ClipboardHistoryStore.noteOwnWrite(pasteboard)
     }
 
     func delete(id: String) throws {

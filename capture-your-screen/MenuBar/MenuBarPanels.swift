@@ -9,6 +9,8 @@ struct MenuBarView: View {
     @Environment(\.dismiss) private var dismiss: DismissAction
     @State private var showingDatePicker: Bool = false
     @State private var searchText: String = ""
+    @AppStorage("panelTab") private var panelTab: PanelTab = .screenshots
+    @ObservedObject private var clipboardStore = ClipboardHistoryStore.shared
     @FocusState private var isSearchFocused: Bool
 
     init(showingDatePicker: Bool = false) {
@@ -18,8 +20,13 @@ struct MenuBarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             headerSection
-            filterAndSearchSection
-            historyContent
+            tabPicker
+            if panelTab == .screenshots {
+                filterAndSearchSection
+                historyContent
+            } else {
+                ClipboardHistoryView(store: clipboardStore) { viewModel.flashCopyToast() }
+            }
             footerSection
         }
         .padding(.horizontal, 14)
@@ -138,6 +145,20 @@ struct MenuBarView: View {
                 .shadow(color: Color.black.opacity(0.08), radius: 8, y: 4)
         )
         .padding(.horizontal, 12)
+    }
+
+    private var tabPicker: some View {
+        Picker("", selection: $panelTab) {
+            ForEach(PanelTab.allCases) { tab in
+                Label(tab.title, systemImage: tab.icon).tag(tab)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .onChange(of: panelTab) { _, _ in
+            showingDatePicker = false
+            viewModel.exitBatchMode()
+        }
     }
 
     private var headerSection: some View {
@@ -926,6 +947,7 @@ struct MenuBarView: View {
             .buttonStyle(.bordered)
             .keyboardShortcut(",", modifiers: .command)
 
+            if panelTab == .screenshots {
             Button(action: {
                 if viewModel.isBatchMode { viewModel.exitBatchMode() } else { viewModel.toggleBatchMode() }
             }) {
@@ -934,6 +956,7 @@ struct MenuBarView: View {
             .help(viewModel.isBatchMode ? "Exit selection mode" : "Select multiple screenshots to move to Trash")
             .buttonStyle(.bordered)
             .tint(viewModel.isBatchMode ? .accentColor : nil)
+            }
 
             Spacer()
 
@@ -1381,6 +1404,8 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+
+            ClipboardSettingsSection(store: ClipboardHistoryStore.shared)
 
             GroupBox(label: Label("Screenshot Shortcut", systemImage: "keyboard")) {
                 VStack(alignment: .leading, spacing: 10) {

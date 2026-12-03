@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
         launchAtLoginManager.refreshStatus()
         _ = UpdateController.shared  // starts Sparkle's scheduled checks
+        _ = ClipboardHistoryStore.shared  // polls only if the user opted in
 
         Task { @MainActor [weak self] in
             await self?.screenshotStore.refreshHistory()

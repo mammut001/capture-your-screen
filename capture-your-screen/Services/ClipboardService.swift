@@ -36,5 +36,6 @@ final class SystemClipboardService: ClipboardWriting {
         guard pasteboard.writeObjects([image]) else {
             throw ClipboardError.writeFailed
         }
+        ClipboardHistoryStore.noteOwnWrite(pasteboard)
     }
 }

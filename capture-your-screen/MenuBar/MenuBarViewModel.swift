@@ -574,8 +574,12 @@ final class MenuBarViewModel: ObservableObject {
             ? .png
             : NSPasteboard.PasteboardType("public.jpeg")
         guard item.setData(data, forType: pasteboardType) else { return false }
-        return pasteboard.writeObjects([item])
+        let ok = pasteboard.writeObjects([item])
+        ClipboardHistoryStore.noteOwnWrite(pasteboard)
+        return ok
     }
+
+    func flashCopyToast() { showCopySuccess() }
 
     private func showCopySuccess() {
         copyToastTask?.cancel()

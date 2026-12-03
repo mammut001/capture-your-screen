@@ -430,7 +430,7 @@
 				CODE_SIGN_ENTITLEMENTS = "capture-your-screen/capture-your-screen.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10402;
+				CURRENT_PROJECT_VERSION = 10500;
 				DEFINES_MODULE = YES;
 				DEVELOPMENT_TEAM = Z5D5N7CU6L;
 				ENABLE_APP_SANDBOX = YES;
@@ -438,6 +438,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "capture-your-screen/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "capture-your-screen (Dev)";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSScreenCaptureUsageDescription = "Capture Your Screen needs permission to capture your screen when you use the screenshot hotkey.";
@@ -445,7 +446,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.4.2;
+				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "doge.capture-your-screen.debug";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -465,7 +466,7 @@
 				CODE_SIGN_ENTITLEMENTS = "capture-your-screen/capture-your-screen.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10402;
+				CURRENT_PROJECT_VERSION = 10500;
 				DEFINES_MODULE = YES;
 				DEVELOPMENT_TEAM = Z5D5N7CU6L;
 				ENABLE_APP_SANDBOX = YES;
@@ -480,7 +481,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.4.2;
+				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "doge.capture-your-screen";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -496,12 +497,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10402;
+				CURRENT_PROJECT_VERSION = 10500;
 				DEVELOPMENT_TEAM = Z5D5N7CU6L;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.4.2;
+				MARKETING_VERSION = 1.5.0;
 				OTHER_SWIFT_FLAGS = "-parse-as-library";
 				PRODUCT_NAME = "capture-screen-helper";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -513,12 +514,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10402;
+				CURRENT_PROJECT_VERSION = 10500;
 				DEVELOPMENT_TEAM = Z5D5N7CU6L;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.4.2;
+				MARKETING_VERSION = 1.5.0;
 				OTHER_SWIFT_FLAGS = "-parse-as-library";
 				PRODUCT_NAME = "capture-screen-helper";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -531,11 +532,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10402;
+				CURRENT_PROJECT_VERSION = 10500;
 				DEVELOPMENT_TEAM = Z5D5N7CU6L;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.4.2;
+				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "doge.capture-your-screenTests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -550,11 +551,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10402;
+				CURRENT_PROJECT_VERSION = 10500;
 				DEVELOPMENT_TEAM = Z5D5N7CU6L;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.4.2;
+				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "doge.capture-your-screenTests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
