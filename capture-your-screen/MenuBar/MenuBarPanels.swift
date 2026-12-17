@@ -19,8 +19,12 @@ struct MenuBarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            headerSection
-            tabPicker
+            if panelTab == .screenshots {
+                headerSection
+                tabPicker
+            } else {
+                compactHeaderSection
+            }
             if panelTab == .screenshots {
                 filterAndSearchSection
                 historyContent
@@ -43,6 +47,10 @@ struct MenuBarView: View {
                 endPoint: .bottom
             )
         )
+        .onChange(of: panelTab) { _, _ in
+            showingDatePicker = false
+            viewModel.exitBatchMode()
+        }
         .task { await viewModel.refreshIfNeeded() }
         // Selection mode shouldn't survive closing the panel.
         .onDisappear { viewModel.exitBatchMode() }
@@ -155,10 +163,31 @@ struct MenuBarView: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        .onChange(of: panelTab) { _, _ in
-            showingDatePicker = false
-            viewModel.exitBatchMode()
+    }
+
+    /// The clipboard tab needs the height for its list and preview, so the
+    /// capture button shrinks to share a row with the tabs. It has no bare-Space
+    /// shortcut here: Space types into search and selects rows.
+    private var compactHeaderSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                tabPicker
+                Button(action: takeScreenshot) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus.viewfinder")
+                        Text("Capture")
+                        Text(viewModel.currentHotkeyDisplay)
+                            .font(.system(.caption2, design: .monospaced).weight(.semibold))
+                            .opacity(0.85)
+                    }
+                    .fixedSize()
+                }
+                .buttonStyle(.borderedProminent)
+                .help("Take Screenshot")
+            }
+            statusBanners
         }
+        .zIndex(1)
     }
 
     private var headerSection: some View {
@@ -217,22 +246,27 @@ struct MenuBarView: View {
             // A bare-Space shortcut would swallow spaces typed into search.
             .keyboardShortcut(isSearchFocused ? nil : KeyboardShortcut(.space, modifiers: []))
 
-            if !viewModel.hasValidFolder {
-                folderMissingBanner
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-
-            if viewModel.permissionStatus == .denied {
-                permissionWarningBanner
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-
-            if let version = updateController.pendingUpdateVersion {
-                updateAvailableBanner(version: version)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
+            statusBanners
         }
         .zIndex(1)
+    }
+
+    @ViewBuilder
+    private var statusBanners: some View {
+        if !viewModel.hasValidFolder {
+            folderMissingBanner
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
+
+        if viewModel.permissionStatus == .denied {
+            permissionWarningBanner
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
+
+        if let version = updateController.pendingUpdateVersion {
+            updateAvailableBanner(version: version)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
     }
 
     private var filterAndSearchSection: some View {
