@@ -29,6 +29,12 @@ struct ClipboardItem: Identifiable, Codable, Equatable {
     var isMemoryOnly: Bool { expiresAt != nil }
 }
 
+/// Entries removed from history, held in memory so the removal can be undone.
+struct ClipboardDeletion {
+    fileprivate let entries: [(index: Int, item: ClipboardItem, image: Data?, finding: ClipboardSecretDetector.Finding?)]
+    var count: Int { entries.count }
+}
+
 /// An app whose copies are never recorded.
 struct ClipboardExcludedApp: Codable, Equatable, Identifiable {
     let bundleID: String
@@ -353,14 +359,28 @@ final class ClipboardHistoryStore: ObservableObject {
                 pasteboard.setData(data, forType: .png)
             }
         }
+        noteWrite()
+    }
+
+    /// Puts several text entries on the pasteboard as one string.
+    func copy(text: String) {
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        noteWrite()
+    }
+
+    /// Puts several entries on the pasteboard at once, as files.
+    func copy(files urls: [URL]) {
+        pasteboard.clearContents()
+        pasteboard.writeObjects(urls.map { $0 as NSURL })
+        noteWrite()
+    }
+
+    /// Our own writes are not new history. Re-using an entry also leaves its
+    /// place and its date alone, so the list doesn't jump under the pointer.
+    private func noteWrite() {
         ignoredChangeCount = pasteboard.changeCount
         lastChangeCount = pasteboard.changeCount
-        if let index = items.firstIndex(where: { $0.id == item.id }) {
-            var moved = items.remove(at: index)
-            moved.date = now()
-            items.insert(moved, at: 0)
-            save()
-        }
     }
 
     /// Memory-only entries can't be pinned: pinning means keeping. Call `keep` first.
@@ -370,8 +390,43 @@ final class ClipboardHistoryStore: ObservableObject {
         save()
     }
 
-    func delete(_ item: ClipboardItem) {
-        remove(item)
+    /// Removes the entries and returns what is needed to put them back.
+    @discardableResult
+    func delete(_ targets: [ClipboardItem]) -> ClipboardDeletion {
+        let ids = Set(targets.map(\.id))
+        let entries = items.enumerated().filter { ids.contains($0.element.id) }.map { index, item in
+            (index: index, item: item,
+             image: imageURL(for: item).flatMap { try? Data(contentsOf: $0) },
+             finding: findings[item.id])
+        }
+        entries.forEach { remove($0.item) }
+        save()
+        scheduleExpiry()
+        return ClipboardDeletion(entries: entries)
+    }
+
+    /// Puts deleted entries back where they were. A memory-only entry comes back
+    /// memory-only, with its original expiry.
+    func restore(_ deletion: ClipboardDeletion) {
+        for entry in deletion.entries {
+            // Copied again since it was deleted: the newer entry wins.
+            guard !items.contains(where: { $0.contentHash == entry.item.contentHash }) else { continue }
+            if let data = entry.image, let url = imageURL(for: entry.item) {
+                try? data.write(to: url)
+            }
+            findings[entry.item.id] = entry.finding
+            items.insert(entry.item, at: min(entry.index, items.count))
+        }
+        trim()
+        save()
+        purgeExpired()
+    }
+
+    func setPinned(_ pinned: Bool, for targets: [ClipboardItem]) {
+        let ids = Set(targets.map(\.id))
+        for index in items.indices where ids.contains(items[index].id) && !items[index].isMemoryOnly {
+            items[index].isPinned = pinned
+        }
         save()
     }
 

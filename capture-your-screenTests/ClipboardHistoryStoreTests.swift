@@ -50,7 +50,7 @@ final class ClipboardHistoryStoreTests: XCTestCase {
         copy("a"); copy("b")
         store.copy(store.items[1])
         store.poll()
-        XCTAssertEqual(store.items.compactMap(\.text), ["a", "b"])
+        XCTAssertEqual(store.items.compactMap(\.text), ["b", "a"])
         XCTAssertEqual(pasteboard.string(forType: .string), "a")
     }
 
