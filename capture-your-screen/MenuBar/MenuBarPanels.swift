@@ -184,6 +184,15 @@ struct MenuBarView: View {
                 }
             }
             Button("Open Screenshot Folder") { viewModel.openScreenshotFolder() }
+            if panelTab == .screenshots {
+                Button("Export History to JSON\u{2026}") {
+                    // The panel floats above save dialogs, so it closes first.
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        viewModel.exportHistoryToJSON()
+                    }
+                }
+            }
             Divider()
             Button("Settings\u{2026}", action: openSettings)
                 .keyboardShortcut(",", modifiers: .command)
@@ -1056,7 +1065,7 @@ struct SettingsView: View {
     @ObservedObject private var updateController = UpdateController.shared
     var onClose: () -> Void = {}
 
-    static let size = CGSize(width: 460, height: 600)
+    static let size = CGSize(width: 460, height: 560)
 
     /// "/Users/me/Pictures" -> "~/Pictures". The sandbox hides the real home from
     /// `abbreviatingWithTildeInPath`, so ask the user database.
@@ -1116,9 +1125,6 @@ struct SettingsView: View {
                         Text("Monday").tag(2)
                     }
                     .pickerStyle(.segmented)
-                    LabeledContent("History") {
-                        Button("Export to JSON\u{2026}") { viewModel.exportHistoryToJSON() }
-                    }
                 }
 
                 ClipboardSettingsSection(store: ClipboardHistoryStore.shared)

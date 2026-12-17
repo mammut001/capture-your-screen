@@ -96,11 +96,10 @@ struct ClipboardSettingsSection: View {
         Section {
             Toggle("Remember copied items", isOn: $store.isEnabled)
             if store.isEnabled {
+                Picker("Keep", selection: $store.limit) {
+                    ForEach([50, 100, 200, 500], id: \.self) { Text("\($0) items").tag($0) }
+                }
                 HStack(spacing: 8) {
-                    Picker("Keep", selection: $store.limit) {
-                        ForEach([50, 100, 200, 500], id: \.self) { Text("\($0) items").tag($0) }
-                    }
-                    .fixedSize()
                     Spacer()
                     Button("Privacy\u{2026}") { showingPrivacy = true }
                     Button("Clear History\u{2026}") { confirmingClear = true }
