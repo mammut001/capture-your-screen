@@ -14,6 +14,7 @@ enum PanelTab: String, CaseIterable, Identifiable {
 struct ClipboardHistoryView: View {
     @ObservedObject var store: ClipboardHistoryStore
     var onCopied: () -> Void = {}
+    @Environment(\.dismiss) private var dismiss
 
     @State private var query = ""
     @State private var filter: ClipboardFilter = .all
@@ -616,7 +617,15 @@ struct ClipboardHistoryView: View {
     private func export(_ items: [ClipboardItem]) {
         let exportable = ClipboardExporter.exportable(items, in: store)
         guard !exportable.isEmpty else { return }
+        // The menu bar panel floats above dialogs and would cover the folder
+        // picker, so it closes first.
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            runExport(exportable, skipped: items.count - exportable.count)
+        }
+    }
 
+    private func runExport(_ exportable: [ClipboardItem], skipped: Int) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -637,7 +646,6 @@ struct ClipboardHistoryView: View {
             let files = try ClipboardExporter.export(exportable, from: store, to: folder)
             guard !files.isEmpty else { return }
             browser.selection = []
-            let skipped = items.count - exportable.count
             var message = files.count == 1 ? "Exported 1 item" : "Exported \(files.count) items"
             if skipped > 0 { message += skipped == 1 ? " · 1 secret skipped" : " · \(skipped) secrets skipped" }
             notice = Notice(message: message)
