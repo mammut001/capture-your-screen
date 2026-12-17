@@ -19,34 +19,18 @@ struct MenuBarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if panelTab == .screenshots {
-                headerSection
-                tabPicker
-            } else {
-                compactHeaderSection
-            }
+            topBar
+            statusBanners
             if panelTab == .screenshots {
                 filterAndSearchSection
                 historyContent
             } else {
                 ClipboardHistoryView(store: clipboardStore) { viewModel.flashCopyToast() }
             }
-            footerSection
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 14)
-        .padding(.bottom, 10)
+        .padding(14)
         .frame(width: 560, height: 700)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color(NSColor.windowBackgroundColor),
-                    Color.accentColor.opacity(0.05)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
+        .background(Color(NSColor.windowBackgroundColor))
         .onChange(of: panelTab) { _, _ in
             showingDatePicker = false
             viewModel.exitBatchMode()
@@ -158,97 +142,87 @@ struct MenuBarView: View {
     private var tabPicker: some View {
         Picker("", selection: $panelTab) {
             ForEach(PanelTab.allCases) { tab in
-                Label(tab.title, systemImage: tab.icon).tag(tab)
+                Text(tab.title).tag(tab)
             }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
+        .frame(width: 230)
     }
 
-    /// The clipboard tab needs the height for its list and preview, so the
-    /// capture button shrinks to share a row with the tabs. It has no bare-Space
-    /// shortcut here: Space types into search and selects rows.
-    private var compactHeaderSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                tabPicker
-                Button(action: takeScreenshot) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "plus.viewfinder")
-                        Text("Capture")
-                        Text(viewModel.currentHotkeyDisplay)
-                            .font(.system(.caption2, design: .monospaced).weight(.semibold))
-                            .opacity(0.85)
-                    }
-                    .fixedSize()
-                }
-                .buttonStyle(.borderedProminent)
-                .help("Take Screenshot")
-            }
-            statusBanners
-        }
-        .zIndex(1)
-    }
-
-    private var headerSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("Capture Your Screen", systemImage: "camera.viewfinder")
-                        .font(.headline)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(headerSubtitle)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer()
-            }
-
+    /// Same row on both tabs, so switching never moves the tabs.
+    private var topBar: some View {
+        HStack(spacing: 2) {
+            tabPicker
+            Spacer()
             Button(action: takeScreenshot) {
-                HStack(spacing: 12) {
-                    Image(systemName: "plus.viewfinder")
-                        .font(.title3.weight(.semibold))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Take Screenshot")
-                            .font(.headline)
-                        Text("Start a new capture immediately")
-                            .font(.caption)
-                            .foregroundColor(.secondary.opacity(0.95))
-                    }
-                    Spacer()
-                    Text(viewModel.currentHotkeyDisplay)
-                        .font(.system(.caption, design: .monospaced).weight(.semibold))
-                        .foregroundColor(.white.opacity(0.92))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.white.opacity(0.16), in: Capsule())
-                }
-                .foregroundColor(.white)
-                .padding(16)
-                .frame(maxWidth: .infinity)
-                .background(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.accentColor,
-                                    Color.accentColor.opacity(0.72)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                )
+                Image(systemName: "plus.viewfinder")
+                    .font(.system(size: 17, weight: .medium))
             }
-            .buttonStyle(.plain)
-            // A bare-Space shortcut would swallow spaces typed into search.
-            .keyboardShortcut(isSearchFocused ? nil : KeyboardShortcut(.space, modifiers: []))
+            .buttonStyle(PanelIconButtonStyle())
+            .help("Take Screenshot (\(viewModel.currentHotkeyDisplay))")
+            .accessibilityLabel("Take Screenshot")
+            // A bare-Space shortcut would swallow spaces typed into search, and
+            // on the clipboard tab Space selects rows.
+            .keyboardShortcut(panelTab == .screenshots && !isSearchFocused ? KeyboardShortcut(.space, modifiers: []) : nil)
 
-            statusBanners
+            moreMenu
         }
+        .background(panelShortcuts)
         .zIndex(1)
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            if panelTab == .screenshots {
+                Button(viewModel.isBatchMode ? "Done Selecting" : "Select Screenshots") {
+                    if viewModel.isBatchMode { viewModel.exitBatchMode() } else { viewModel.toggleBatchMode() }
+                }
+            } else if clipboardStore.isEnabled {
+                Button(clipboardStore.isPaused ? "Resume Clipboard Recording" : "Pause Clipboard Recording") {
+                    clipboardStore.isPaused.toggle()
+                }
+            }
+            Button("Open Screenshot Folder") { viewModel.openScreenshotFolder() }
+            Divider()
+            Button("Settings\u{2026}", action: openSettings)
+                .keyboardShortcut(",", modifiers: .command)
+            Button("Quit") { NSApplication.shared.terminate(nil) }
+                .keyboardShortcut("q", modifiers: .command)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(.secondary)
+                .frame(width: 30, height: 28)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More")
+        .accessibilityLabel("More")
+    }
+
+    /// Menu items only answer their shortcuts while the menu is open; these
+    /// keep ⌘, and ⌘Q working with it closed.
+    private var panelShortcuts: some View {
+        Group {
+            Button("Settings", action: openSettings)
+                .keyboardShortcut(",", modifiers: .command)
+            Button("Quit") { NSApplication.shared.terminate(nil) }
+                .keyboardShortcut("q", modifiers: .command)
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+    }
+
+    private func openSettings() {
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            appDelegate.openSettingsWindow()
+        }
     }
 
     @ViewBuilder
@@ -270,232 +244,94 @@ struct MenuBarView: View {
     }
 
     private var filterAndSearchSection: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundColor(.secondary)
-                TextField(viewModel.browsingByDate ? "Search this date's screenshots…" : "Search screenshots…", text: $searchText)
-                    .textFieldStyle(.plain)
-                    .focused($isSearchFocused)
-                if !searchText.isEmpty {
-                    Button(action: { searchText = "" }) {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(NSColor.controlBackgroundColor).opacity(0.85))
+        VStack(alignment: .leading, spacing: 6) {
+            PanelSearchField(
+                prompt: viewModel.browsingByDate ? "Search this date's screenshots" : "Search screenshots",
+                text: $searchText
             )
+            .focused($isSearchFocused)
 
-            quickFilterChipsRow
+            quickFilterRow
 
             if viewModel.browsingByDate {
-                selectedDateBanner
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                selectedDateRow
             }
         }
     }
 
-    private var quickFilterChipsRow: some View {
-        HStack(spacing: 6) {
-            filterChip(
-                title: "All",
-                count: nil,
-                isSelected: !viewModel.browsingByDate,
-                systemImage: "square.grid.2x2"
-            ) {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    viewModel.clearDateFilter()
-                    showingDatePicker = false
-                }
+    private var quickFilterRow: some View {
+        HStack(spacing: 4) {
+            PanelFilterTab(title: "All", isSelected: !viewModel.browsingByDate) {
+                viewModel.clearDateFilter()
+                showingDatePicker = false
             }
-
-            let todayCount = viewModel.todayScreenshotCount
-            filterChip(
-                title: "Today",
-                count: todayCount > 0 ? todayCount : nil,
-                isSelected: viewModel.isTodayFiltered,
-                systemImage: "sun.max"
-            ) {
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                    viewModel.applyToday()
-                    showingDatePicker = false
-                }
+            PanelFilterTab(title: "Today", isSelected: viewModel.isTodayFiltered) {
+                viewModel.applyToday()
+                showingDatePicker = false
             }
-
-            let yesterdayCount = viewModel.yesterdayScreenshotCount
-            if yesterdayCount > 0 || viewModel.isYesterdayFiltered {
-                filterChip(
-                    title: "Yesterday",
-                    count: yesterdayCount > 0 ? yesterdayCount : nil,
-                    isSelected: viewModel.isYesterdayFiltered,
-                    systemImage: "clock.arrow.circlepath"
-                ) {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                        viewModel.applyYesterday()
-                        showingDatePicker = false
-                    }
+            if viewModel.yesterdayScreenshotCount > 0 || viewModel.isYesterdayFiltered {
+                PanelFilterTab(title: "Yesterday", isSelected: viewModel.isYesterdayFiltered) {
+                    viewModel.applyYesterday()
+                    showingDatePicker = false
                 }
             }
 
             Spacer()
 
             Button(action: toggleDatePicker) {
-                HStack(spacing: 4) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 11, weight: .semibold))
-                    if viewModel.browsingByDate && !viewModel.isTodayFiltered && !viewModel.isYesterdayFiltered,
-                       let filterDate = viewModel.appliedDateFilter {
-                        Text(formattedDate(filterDate))
-                            .font(.caption.weight(.semibold))
-                    } else {
-                        Text("Pick Date")
-                            .font(.caption.weight(.medium))
-                    }
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 8, weight: .bold))
-                        .rotationEffect(.degrees(showingDatePicker ? 180 : 0))
-                }
-                .foregroundColor(
-                    showingDatePicker || (viewModel.browsingByDate && !viewModel.isTodayFiltered && !viewModel.isYesterdayFiltered)
-                        ? .accentColor
-                        : .secondary
-                )
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(
-                    Capsule()
-                        .fill(
-                            showingDatePicker || (viewModel.browsingByDate && !viewModel.isTodayFiltered && !viewModel.isYesterdayFiltered)
-                                ? Color.accentColor.opacity(0.12)
-                                : Color(NSColor.controlBackgroundColor).opacity(0.85)
-                        )
-                )
+                Image(systemName: "calendar")
             }
-            .buttonStyle(.plain)
-            .help("Open calendar to choose a specific date")
+            .buttonStyle(PanelIconButtonStyle())
+            .help("Pick a date")
+            .accessibilityLabel("Pick a date")
         }
-    }
-
-    private func filterChip(
-        title: String,
-        count: Int?,
-        isSelected: Bool,
-        systemImage: String? = nil,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 10, weight: .semibold))
-                }
-                Text(title)
-                    .font(.caption.weight(isSelected ? .semibold : .medium))
-                if let count {
-                    Text("\(count)")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(
-                            Capsule()
-                                .fill(isSelected ? Color.accentColor : Color.secondary.opacity(0.2))
-                        )
-                        .foregroundColor(isSelected ? .white : .secondary)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .foregroundColor(isSelected ? .accentColor : .primary)
-            .background(
-                Capsule()
-                    .fill(isSelected ? Color.accentColor.opacity(0.12) : Color(NSColor.controlBackgroundColor).opacity(0.85))
-            )
-        }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder
-    private var selectedDateBanner: some View {
+    private var selectedDateRow: some View {
         if let filterDate = viewModel.appliedDateFilter {
-            HStack(spacing: 8) {
-                Button(action: {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                        viewModel.selectPreviousRecordedDate()
-                    }
-                }) {
+            HStack(spacing: 2) {
+                Button {
+                    viewModel.selectPreviousRecordedDate()
+                } label: {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .bold))
-                        .frame(width: 22, height: 22)
                 }
-                .buttonStyle(.plain)
                 .disabled(viewModel.previousRecordedDate == nil)
-                .opacity(viewModel.previousRecordedDate == nil ? 0.3 : 1)
                 .help(viewModel.previousRecordedDate.map { "Previous date with captures: \(formattedDate($0))" } ?? "No earlier captures")
+                .accessibilityLabel("Previous date")
 
-                HStack(spacing: 6) {
-                    Text(dateBannerTitle(for: filterDate))
-                        .font(.caption.bold())
-                        .foregroundColor(.primary)
+                Text(dateBannerTitle(for: filterDate))
+                    .font(.system(size: 12, weight: .medium))
 
-                    let count = viewModel.filteredHistoryItems.count
-                    Text("· \(count) shot\(count == 1 ? "" : "s")")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
-
-                Button(action: {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                        viewModel.selectNextRecordedDate()
-                    }
-                }) {
+                Button {
+                    viewModel.selectNextRecordedDate()
+                } label: {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .frame(width: 22, height: 22)
                 }
-                .buttonStyle(.plain)
                 .disabled(viewModel.nextRecordedDate == nil)
-                .opacity(viewModel.nextRecordedDate == nil ? 0.3 : 1)
                 .help(viewModel.nextRecordedDate.map { "Next date with captures: \(formattedDate($0))" } ?? "No later captures")
+                .accessibilityLabel("Next date")
 
                 Spacer()
 
-                Button(action: { viewModel.copyLatestScreenshot(on: filterDate) }) {
+                Button {
+                    viewModel.copyLatestScreenshot(on: filterDate)
+                } label: {
                     Image(systemName: "doc.on.doc")
-                        .font(.system(size: 11))
-                        .foregroundColor(.accentColor)
                 }
-                .buttonStyle(.plain)
                 .help("Copy latest screenshot for this date")
+                .accessibilityLabel("Copy latest screenshot for this date")
 
-                Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        viewModel.clearDateFilter()
-                        showingDatePicker = false
-                    }
-                }) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
+                Button {
+                    viewModel.clearDateFilter()
+                    showingDatePicker = false
+                } label: {
+                    Image(systemName: "xmark")
                 }
-                .buttonStyle(.plain)
                 .help("Clear date filter (show all)")
+                .accessibilityLabel("Clear date filter")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(Color(NSColor.controlBackgroundColor).opacity(0.95))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .stroke(Color.accentColor.opacity(0.2), lineWidth: 1)
-                    )
-            )
+            .buttonStyle(PanelIconButtonStyle())
         }
     }
 
@@ -505,58 +341,68 @@ struct MenuBarView: View {
             let items = viewModel.filteredHistoryItems(matching: searchText)
             historyScroll(items: items)
         } else if historyIsEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("No screenshots yet")
-                    .font(.headline)
-                Text("Start with a new capture and your recent shots will appear here.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            .frame(maxWidth: .infinity, minHeight: 220, alignment: .center)
-            .padding(20)
-            .background(panelCardBackground)
+            emptyMessage(
+                icon: "photo.on.rectangle",
+                title: "No screenshots yet",
+                detail: "Take a screenshot and it shows up here."
+            )
         } else {
-            let matchingRows = viewModel.historyRows(matching: searchText)
-            if matchingRows.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.title2)
-                        .foregroundColor(.secondary)
-                    Text("No matching screenshots")
-                        .font(.headline)
-                    Text("Try a filename, format, or capture time.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 220, alignment: .center)
-                .padding(20)
-                .background(panelCardBackground)
+            let groups = HistorySectionBuilder.gridGroups(from: viewModel.historyRows(matching: searchText))
+            if groups.isEmpty {
+                emptyMessage(
+                    icon: "magnifyingglass",
+                    title: "No matching screenshots",
+                    detail: "Try a filename, format, or capture time."
+                )
             } else {
                 ScrollView {
-                    // Flat header + item rows: LazyVStack can recycle each card independently.
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(matchingRows) { row in
-                            switch row {
-                            case .dayHeader(let date, let title, let subtitle, let count):
-                                dayHeaderRow(
-                                    date: date,
-                                    title: title,
-                                    subtitle: subtitle,
-                                    count: count
-                                )
-                            case .item(let item), .pinnedItem(let item):
-                                historyCard(item: item)
-                            case .pinnedHeader(let count):
-                                pinnedHeaderRow(count: count)
+                    LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 10) {
+                        ForEach(groups) { group in
+                            Section {
+                                ForEach(group.rows) { row in
+                                    switch row {
+                                    case .item(let item), .pinnedItem(let item):
+                                        historyTile(item: item)
+                                    default:
+                                        EmptyView()
+                                    }
+                                }
+                            } header: {
+                                groupHeader(group.header)
                             }
                         }
                     }
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 2)
+                    .padding(.bottom, viewModel.isBatchMode ? 56 : 4)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+    }
+
+    private var gridColumns: [GridItem] {
+        [GridItem(.flexible(), spacing: 10, alignment: .top), GridItem(.flexible(), spacing: 10, alignment: .top)]
+    }
+
+    private func emptyMessage<Actions: View>(
+        icon: String,
+        title: String,
+        detail: String,
+        @ViewBuilder actions: () -> Actions = { EmptyView() }
+    ) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.title2)
+                .foregroundColor(.secondary)
+            Text(title)
+                .font(.headline)
+            Text(detail)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+            actions()
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func updateAvailableBanner(version: String) -> some View {
@@ -628,209 +474,73 @@ struct MenuBarView: View {
         )
     }
 
+    @ViewBuilder
     private func historyScroll(items: [ScreenshotHistoryItem]) -> some View {
-        Group {
-            if items.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: searchText.isEmpty ? "calendar.badge.exclamationmark" : "magnifyingglass")
-                        .font(.title2)
-                        .foregroundColor(.secondary)
-                    Text(searchText.isEmpty ? "No screenshots on this day" : "No matching screenshots")
-                        .font(.headline)
-                    Text(searchText.isEmpty ? "Try another date or clear the filter to browse all captures." : "Try adjusting your search query.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    if !searchText.isEmpty {
-                        Button("Clear Search") {
-                            searchText = ""
-                        }
-                        .buttonStyle(.bordered)
+        if items.isEmpty {
+            emptyMessage(
+                icon: searchText.isEmpty ? "calendar.badge.exclamationmark" : "magnifyingglass",
+                title: searchText.isEmpty ? "No screenshots on this day" : "No matching screenshots",
+                detail: searchText.isEmpty ? "Try another date or clear the filter to browse all captures." : "Try adjusting your search query."
+            ) {
+                if searchText.isEmpty {
+                    Button("Show All Captures") { viewModel.clearDateFilter() }
                         .controlSize(.small)
-                        .padding(.top, 4)
-                    } else {
-                        Button("Show All Captures") {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                viewModel.clearDateFilter()
-                            }
-                        }
-                        .buttonStyle(.bordered)
+                } else {
+                    Button("Clear Search") { searchText = "" }
                         .controlSize(.small)
-                        .padding(.top, 4)
+                }
+            }
+        } else {
+            ScrollView {
+                LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 10) {
+                    ForEach(items) { item in
+                        historyTile(item: item)
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: 220, alignment: .center)
-                .padding(20)
-                .background(panelCardBackground)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
-                        ForEach(items) { item in
-                            historyCard(item: item)
-                        }
-                    }
-                    .padding(4)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.bottom, viewModel.isBatchMode ? 56 : 4)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    /// Sticky-feeling day separator: title, relative label, count, quick actions.
-    private func dayHeaderRow(
-        date: Date,
-        title: String,
-        subtitle: String,
-        count: Int
-    ) -> some View {
-        HStack(spacing: 12) {
-            Button(action: {
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                    viewModel.applyDate(date)
-                }
-            }) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.subheadline.bold())
-                        .foregroundColor(.primary)
-                    Text(subtitle)
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
-            }
-            .buttonStyle(.plain)
-            .help("Show only this day")
-
-            Spacer()
-
-            Button(action: { viewModel.copyLatestScreenshot(on: date) }) {
-                Image(systemName: "doc.on.doc")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help("Copy latest screenshot for this date")
-
-            Text("\(count)")
-                .font(.caption.bold().monospacedDigit())
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.secondary.opacity(0.12), in: Capsule())
+    @ViewBuilder
+    private func groupHeader(_ row: HistoryListRow) -> some View {
+        switch row {
+        case .dayHeader(let date, let title, _, _):
+            DayHeader(
+                title: dayLabel(for: date, fallback: title),
+                onFilter: { viewModel.applyDate(date) },
+                onCopyLatest: { viewModel.copyLatestScreenshot(on: date) }
+            )
+        case .pinnedHeader:
+            DayHeader(title: "Pinned")
+        default:
+            EmptyView()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(NSColor.controlBackgroundColor).opacity(0.96))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Color.accentColor.opacity(0.18), lineWidth: 1)
-                )
-        )
-        .padding(.top, 6)
     }
 
-    private func pinnedHeaderRow(count: Int) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "pin.fill")
-                .font(.caption)
-                .foregroundColor(.accentColor)
-            Text("Pinned")
-                .font(.subheadline.bold())
-            Spacer()
-            Text("\(count)")
-                .font(.caption.bold().monospacedDigit())
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.secondary.opacity(0.12), in: Capsule())
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .padding(.top, 6)
+    private func dayLabel(for date: Date, fallback: String) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        return fallback
     }
 
-    private func historyCard(item: ScreenshotHistoryItem) -> some View {
-        let isSelected = viewModel.isBatchMode && viewModel.selectedForBatch.contains(item.id)
+    private func historyTile(item: ScreenshotHistoryItem) -> some View {
         let isPinned = viewModel.isPinned(item.id)
 
-        return VStack(alignment: .leading, spacing: 8) {
-            ZStack(alignment: .topTrailing) {
-                Button(action: {
-                    if viewModel.isBatchMode {
-                        viewModel.toggleSelection(item.id)
-                    } else {
-                        viewModel.copyScreenshot(item)
-                    }
-                }) {
-                    historyPreview(item)
-                }
-                .buttonStyle(.plain)
-                .help(viewModel.isBatchMode ? "Select" : "Click to copy to clipboard")
-
-                if isPinned {
-                    Image(systemName: "pin.fill")
-                        .font(.caption2)
-                        .foregroundColor(.accentColor)
-                        .padding(6)
-                        .background(Circle().fill(Color.white.opacity(0.9)))
-                        .padding(8)
-                }
-
-                if viewModel.isBatchMode {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.title3)
-                        .foregroundColor(isSelected ? .accentColor : .white.opacity(0.8))
-                        .shadow(radius: 1)
-                        .padding(8)
-                }
-            }
-
-            HStack(spacing: 10) {
-                Text(item.displayTime)
-                    .font(.subheadline.monospacedDigit().weight(.semibold))
-                    .foregroundColor(.primary)
-
-                if let sizeText = item.formattedFileSize {
-                    Text(sizeText)
-                        .font(.caption2.monospacedDigit())
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.secondary.opacity(0.10), in: Capsule())
-                }
-
-                Text(item.formatLabel)
-                    .font(.caption2.monospaced().weight(.semibold))
-                    .foregroundColor(.secondary)
-
-                Spacer()
-
-                if !viewModel.isBatchMode {
-                    Button(action: { viewModel.copyScreenshot(item) }) {
-                        Label("Copy", systemImage: "doc.on.doc")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-
-                    Button(action: { viewModel.showInFinder(item) }) {
-                        Label("Finder", systemImage: "folder")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
-        }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(NSColor.windowBackgroundColor))
-                .shadow(color: Color.black.opacity(0.04), radius: 3, y: 1)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 2)
-                )
+        return ScreenshotTile(
+            item: item,
+            thumbnail: viewModel.thumbnail(for: item),
+            isPinned: isPinned,
+            isBatchMode: viewModel.isBatchMode,
+            isSelected: viewModel.isBatchMode && viewModel.selectedForBatch.contains(item.id),
+            onCopy: { viewModel.copyScreenshot(item) },
+            onToggleSelection: {
+                if !viewModel.isBatchMode { viewModel.toggleBatchMode() }
+                viewModel.toggleSelection(item.id)
+            },
+            onShowInFinder: { viewModel.showInFinder(item) }
         )
         .contextMenu {
             if !viewModel.isBatchMode {
@@ -839,48 +549,13 @@ struct MenuBarView: View {
                 Button("Show in Finder") { viewModel.showInFinder(item) }
                 Button(isPinned ? "Unpin" : "Pin") { viewModel.togglePin(item.id) }
                 Divider()
-                Button("Select Multiple…") { viewModel.toggleBatchMode(); viewModel.toggleSelection(item.id) }
+                Button("Select Multiple\u{2026}") { viewModel.toggleBatchMode(); viewModel.toggleSelection(item.id) }
                 Button("Move to Trash", role: .destructive) { viewModel.deleteScreenshot(item) }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             viewModel.loadThumbnailIfNeeded(for: item)
         }
-    }
-
-    private func historyPreview(_ item: ScreenshotHistoryItem) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
-
-            Group {
-                if let thumb = viewModel.thumbnail(for: item) {
-                    Image(nsImage: thumb)
-                        .resizable()
-                        .interpolation(.low)
-                        .scaledToFit()
-                        .padding(8)
-                } else {
-                    VStack(spacing: 6) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("Loading")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundColor(.secondary)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        // Fixed height keeps lazy list metrics stable while scrolling.
-        .frame(maxWidth: .infinity)
-        .frame(height: 180)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.black.opacity(0.06), lineWidth: 1)
-        )
     }
 
     /// IDs of cards currently listed (respecting date filter and search).
@@ -919,13 +594,6 @@ struct MenuBarView: View {
         return formattedDate(date)
     }
 
-    private var headerSubtitle: String {
-        if let filterDate = viewModel.appliedDateFilter {
-            return "Browsing screenshots from \(dateBannerTitle(for: filterDate))"
-        }
-        return "Recent captures, organized by day"
-    }
-
     private var calendarFloatingCard: some View {
         CompactCalendarView(
             visibleMonth: $viewModel.visibleMonth,
@@ -961,58 +629,6 @@ struct MenuBarView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(Color(NSColor.separatorColor).opacity(0.5), lineWidth: 1)
         )
-    }
-
-    private var footerSection: some View {
-        HStack(spacing: 8) {
-            Button(action: { viewModel.openScreenshotFolder() }) {
-                Label("Open Folder", systemImage: "folder")
-            }
-            .buttonStyle(.bordered)
-
-            Button(action: {
-                dismiss()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    appDelegate.openSettingsWindow()
-                }
-            }) {
-                Label("Settings", systemImage: "gearshape")
-            }
-            .buttonStyle(.bordered)
-            .keyboardShortcut(",", modifiers: .command)
-
-            if panelTab == .screenshots {
-            Button(action: {
-                if viewModel.isBatchMode { viewModel.exitBatchMode() } else { viewModel.toggleBatchMode() }
-            }) {
-                Label(viewModel.isBatchMode ? "Done" : "Select", systemImage: viewModel.isBatchMode ? "checkmark" : "checkmark.circle")
-            }
-            .help(viewModel.isBatchMode ? "Exit selection mode" : "Select multiple screenshots to move to Trash")
-            .buttonStyle(.bordered)
-            .tint(viewModel.isBatchMode ? .accentColor : nil)
-            }
-
-            Spacer()
-
-            Button(action: { NSApplication.shared.terminate(nil) }) {
-                Label("Quit", systemImage: "power")
-            }
-            .buttonStyle(.plain)
-            .foregroundColor(.secondary)
-            .keyboardShortcut("q", modifiers: .command)
-        }
-        .padding(.horizontal, 4)
-        .padding(.top, 6)
-    }
-
-    private var panelCardBackground: some View {
-        RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .fill(Color(NSColor.controlBackgroundColor).opacity(0.9))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color(NSColor.separatorColor).opacity(0.4), lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.05), radius: 12, y: 6)
     }
 
     private func takeScreenshot() {
@@ -1077,6 +693,45 @@ struct MenuBarView: View {
                 showingDatePicker = true
             }
         }
+    }
+}
+
+// MARK: - Day header
+
+/// Plain section label in the screenshot grid. Clicking it shows only that day.
+private struct DayHeader: View {
+    let title: String
+    var onFilter: (() -> Void)?
+    var onCopyLatest: (() -> Void)?
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let onFilter {
+                Button(action: onFilter) { label }
+                    .buttonStyle(.plain)
+                    .help("Show only this day")
+            } else {
+                label
+            }
+            Spacer()
+            if let onCopyLatest, hovering {
+                Button(action: onCopyLatest) { Image(systemName: "doc.on.doc") }
+                    .buttonStyle(PanelIconButtonStyle())
+                    .help("Copy latest screenshot for this date")
+                    .accessibilityLabel("Copy latest screenshot for this date")
+            }
+        }
+        .frame(height: 28)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+
+    private var label: some View {
+        Text(title)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundColor(.secondary)
+            .padding(.horizontal, 3)
     }
 }
 

@@ -25,6 +25,14 @@ enum HistoryListRow: Identifiable, Equatable {
     }
 }
 
+/// A header and the screenshots listed under it in the grid.
+struct HistoryGridGroup: Identifiable, Equatable {
+    let header: HistoryListRow
+    var rows: [HistoryListRow]
+
+    var id: String { header.id }
+}
+
 /// Pure helpers for history list structure. Thumbnail images are intentionally
 /// not part of section identity — previews live in a separate map.
 enum HistorySectionBuilder {
@@ -97,6 +105,21 @@ enum HistorySectionBuilder {
             return ScreenshotDaySection(date: section.date, items: matchingItems)
         }
         return flatRows(from: filteredSections)
+    }
+
+    /// Splits flat rows into header + items groups for the two-column grid.
+    static func gridGroups(from rows: [HistoryListRow]) -> [HistoryGridGroup] {
+        var groups: [HistoryGridGroup] = []
+        for row in rows {
+            switch row {
+            case .dayHeader, .pinnedHeader:
+                groups.append(HistoryGridGroup(header: row, rows: []))
+            case .item, .pinnedItem:
+                guard !groups.isEmpty else { continue }
+                groups[groups.count - 1].rows.append(row)
+            }
+        }
+        return groups
     }
 
     /// Apply one thumbnail into a map without touching list structure.
