@@ -39,8 +39,42 @@ Move the pointer over any window and the selection snaps to it. Press Enter to c
 **🗓️ It remembers every screenshot.**
 Every capture goes into a history in the menu bar, grouped by day. Jump to any date on the calendar, step through the days you took screenshots, search, pin the ones you need, and copy any shot back to the clipboard with one click. Files are saved into dated folders you choose, and that folder can be in iCloud Drive.
 
+**📋 It can remember what you copy, too.**
+Turn on the Clipboard tab to keep the text, links and photos you copy, with a full-size preview, multi-select and export. Things that look like API keys are masked and kept off disk. [More below.](#clipboard-history)
+
 **🔒 It's private by design.**
-The app runs in the macOS sandbox. It has no accounts, no uploads and no analytics. Its only network access is the update check, which downloads a small `appcast.xml` from this repo's GitHub Releases. Your screenshots never leave your Mac.
+The app runs in the macOS sandbox. It has no accounts, no uploads and no analytics. Its only network access is the update check, which downloads a small `appcast.xml` from this repo's GitHub Releases. Your screenshots and clipboard history never leave your Mac.
+
+## Clipboard history
+
+Off until you turn it on, in the **Clipboard** tab of the menu bar panel.
+
+<p align="center">
+<img src="docs/media/clipboard.png" width="410" alt="The Clipboard tab: a list of copied photos, text and links on the left and a full-size preview of the selected photo on the right, with Copy, Export, pin and delete buttons">
+<img src="docs/media/clipboard-secrets.png" width="410" alt="The Clipboard tab showing a copied API key, masked as sk-ant-••••••7f3a, with a notice that it isn't saved to disk and buttons Keep This One and Not a Secret">
+</p>
+
+- **Browse** with a list on the left and the full photo or full text on the right. Filter by Photos, Text or Links, search, and pin what you use often.
+- **Get things out.** Select several items and export them to a folder, drag them out as files, or copy them all at once. Deleting can be undone.
+- **Pause** recording whenever you like, and list apps whose copies should never be recorded (Passwords, Keychain Access, 1Password and Bitwarden are on the list already).
+
+### API keys and other secrets
+
+Text that looks like an API key, token or private key, or a line like `DB_PASSWORD=…`, is treated differently:
+
+- It's shown masked until you click **Reveal**, and search doesn't match the hidden part.
+- It's kept **in memory only**: never written to disk, and gone after 10 minutes or when you quit. You can choose **Keep This One**, or **Not a Secret** if the guess is wrong.
+- Export, drag and **Copy All** leave masked items out. Copying one back marks it as concealed for other clipboard managers.
+- If an older version already saved something like this, the app lists it and offers to delete it.
+
+This is pattern matching, so know what it **doesn't** protect:
+
+- A key inside a screenshot or photo.
+- A password or token with no recognizable format.
+- The system clipboard itself. A copied key stays pasteable, and readable by other apps, until you copy something else.
+- Copies already in Time Machine or other backups. If a key was exposed, revoke it and make a new one.
+- Items you chose to keep. They're stored unencrypted, like the rest of the history.
+- The app list is best effort: it goes by which app is in front, so a very quick switch can fool it.
 
 ## Features
 
@@ -51,6 +85,7 @@ The app runs in the macOS sandbox. It has no accounts, no uploads and no analyti
 - **Text recognition (OCR)** in the annotation editor, powered by the Vision framework on your Mac
 - **Menu bar history** grouped by day, with a calendar, Today / Yesterday filters, search and pinning
 - **Safe delete**: deleted screenshots go to the Trash, so they can be recovered
+- **Clipboard history** (opt-in) with preview, multi-select, export, and protection for things that look like API keys
 - **PNG or JPEG**, a custom save folder, a customizable global hotkey, and launch at login
 - **Automatic updates** via [Sparkle](https://sparkle-project.org): a row in the menu bar panel tells you when a new version is out, and every update is signature-checked before it installs
 - **Universal build** for Apple Silicon and Intel, signed and notarized by Apple
@@ -64,7 +99,9 @@ The app runs in the macOS sandbox. It has no accounts, no uploads and no analyti
 | Skip the panel: copy **and** save right away | <kbd>⌘</kbd> <kbd>Return</kbd> |
 | Cancel | <kbd>Esc</kbd> |
 | In the action panel: Copy · Annotate · Share | <kbd>⌘</kbd> <kbd>C</kbd> · <kbd>⌘</kbd> <kbd>E</kbd> · <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>S</kbd> |
-| In the menu bar panel: take a screenshot · Settings · Quit | <kbd>Space</kbd> · <kbd>⌘</kbd> <kbd>,</kbd> · <kbd>⌘</kbd> <kbd>Q</kbd> |
+| In the menu bar panel: Settings · Quit | <kbd>⌘</kbd> <kbd>,</kbd> · <kbd>⌘</kbd> <kbd>Q</kbd> |
+| On the Screenshots tab: take a screenshot | <kbd>Space</kbd> |
+| On the Clipboard tab: browse · copy · select · export | <kbd>↑</kbd> <kbd>↓</kbd> · <kbd>Return</kbd> · <kbd>Space</kbd> · <kbd>⌘</kbd> <kbd>E</kbd> |
 
 ## Install
 
