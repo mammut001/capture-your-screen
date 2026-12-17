@@ -1056,24 +1056,31 @@ struct SettingsView: View {
     @ObservedObject private var updateController = UpdateController.shared
     var onClose: () -> Void = {}
 
-    static let size = CGSize(width: 460, height: 560)
+    static let size = CGSize(width: 460, height: 600)
+
+    /// "/Users/me/Pictures" -> "~/Pictures". The sandbox hides the real home from
+    /// `abbreviatingWithTildeInPath`, so ask the user database.
+    private static func abbreviatedHome(_ path: String) -> String {
+        guard let home = getpwuid(getuid()).flatMap({ String(validatingUTF8: $0.pointee.pw_dir) }),
+              path == home || path.hasPrefix(home + "/") else { return path }
+        return "~" + path.dropFirst(home.count)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section("General") {
+                Section {
                     Toggle("Launch at login", isOn: $launchAtLoginManager.isEnabled)
                     if updateController.isActive {
-                        Toggle("Check for updates automatically", isOn: $updateController.automaticallyChecksForUpdates)
-                        LabeledContent {
+                        HStack {
+                            Toggle("Check for updates automatically", isOn: $updateController.automaticallyChecksForUpdates)
+                            Spacer()
                             Button("Check Now") { updateController.checkForUpdates() }
                                 .disabled(!updateController.canCheckForUpdates)
-                        } label: {
-                            Text(updateStatusText)
-                                .font(.callout)
-                                .foregroundColor(.secondary)
                         }
                     }
+                } footer: {
+                    Text(updateStatusText)
                 }
 
                 Section("Screenshots") {
@@ -1086,7 +1093,7 @@ struct SettingsView: View {
                     }
                     LabeledContent("Save to") {
                         HStack(spacing: 10) {
-                            Text(viewModel.screenshotFolderDisplay)
+                            Text(Self.abbreviatedHome(viewModel.screenshotFolderDisplay))
                                 .font(.system(.callout, design: .monospaced))
                                 .foregroundColor(.secondary)
                                 .lineLimit(1)
