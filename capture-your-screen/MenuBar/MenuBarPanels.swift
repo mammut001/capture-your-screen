@@ -147,7 +147,7 @@ struct MenuBarView: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        .frame(width: 230)
+        .fixedSize()
     }
 
     /// Same row on both tabs, so switching never moves the tabs.
