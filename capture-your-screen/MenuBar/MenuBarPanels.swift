@@ -1065,7 +1065,7 @@ struct SettingsView: View {
     @ObservedObject private var updateController = UpdateController.shared
     var onClose: () -> Void = {}
 
-    static let size = CGSize(width: 460, height: 560)
+    static let size = CGSize(width: 460, height: 600)
 
     /// "/Users/me/Pictures" -> "~/Pictures". The sandbox hides the real home from
     /// `abbreviatingWithTildeInPath`, so ask the user database.
@@ -1088,8 +1088,6 @@ struct SettingsView: View {
                                 .disabled(!updateController.canCheckForUpdates)
                         }
                     }
-                } footer: {
-                    Text(updateStatusText)
                 }
 
                 Section("Screenshots") {
@@ -1132,6 +1130,11 @@ struct SettingsView: View {
             .formStyle(.grouped)
 
             HStack {
+                if updateController.isActive {
+                    Text(updateStatusText)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
                 Spacer()
                 Button("Done") { onClose() }
                     .buttonStyle(.borderedProminent)
