@@ -1044,7 +1044,7 @@ struct SettingsView: View {
     private var updateStatusText: String {
         var text = "Version \(updateController.currentVersion)"
         if let date = updateController.lastUpdateCheckDate {
-            text += " · Last checked \(date.formatted(.relative(presentation: .named)))"
+            text += " \u{B7} Last checked \(date.formatted(.relative(presentation: .named)))"
         }
         return text
     }
@@ -1056,176 +1056,82 @@ struct SettingsView: View {
     @ObservedObject private var updateController = UpdateController.shared
     var onClose: () -> Void = {}
 
+    static let size = CGSize(width: 460, height: 560)
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            GroupBox(label: Label("General", systemImage: "slider.horizontal.3")) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle("Launch at Login", isOn: $launchAtLoginManager.isEnabled)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                    Text("Automatically start the app when you sign in.")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
-                .padding(.vertical, 4)
-                .padding(.horizontal, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            if updateController.isActive {
-                GroupBox(label: Label("Updates", systemImage: "arrow.down.circle")) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Toggle("Check for Updates Automatically", isOn: $updateController.automaticallyChecksForUpdates)
-                                .toggleStyle(.switch)
-                                .controlSize(.small)
-                            Spacer()
+        VStack(spacing: 0) {
+            Form {
+                Section("General") {
+                    Toggle("Launch at login", isOn: $launchAtLoginManager.isEnabled)
+                    if updateController.isActive {
+                        Toggle("Check for updates automatically", isOn: $updateController.automaticallyChecksForUpdates)
+                        LabeledContent {
                             Button("Check Now") { updateController.checkForUpdates() }
-                                .buttonStyle(.bordered)
                                 .disabled(!updateController.canCheckForUpdates)
-                        }
-                        Text(updateStatusText)
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.vertical, 4)
-                    .padding(.horizontal, 4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-
-            ClipboardSettingsSection(store: ClipboardHistoryStore.shared)
-
-            GroupBox(label: Label("Screenshot Shortcut", systemImage: "keyboard")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Current Shortcut")
-                                .font(.caption)
+                        } label: {
+                            Text(updateStatusText)
+                                .font(.callout)
                                 .foregroundColor(.secondary)
+                        }
+                    }
+                }
+
+                Section("Screenshots") {
+                    LabeledContent("Shortcut") {
+                        HStack(spacing: 10) {
                             Text(viewModel.currentHotkeyDisplay)
-                                .font(.system(.title3, design: .monospaced).bold())
-                                .foregroundColor(.primary)
+                                .font(.system(.body, design: .monospaced).weight(.semibold))
+                            Button("Change\u{2026}") { showHotkeySettings = true }
                         }
-                        Spacer()
-                        Button("Customize…") {
-                            showHotkeySettings = true
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.regular)
                     }
-                    .padding(.vertical, 6)
-                }
-                .padding(.horizontal, 4)
-                .sheet(isPresented: $showHotkeySettings) {
-                    HotkeySettingsView()
-                        .environmentObject(hotkeyManager)
-                }
-            }
-
-            GroupBox(label: Label("Save Location", systemImage: "folder")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Current Path")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                    LabeledContent("Save to") {
+                        HStack(spacing: 10) {
                             Text(viewModel.screenshotFolderDisplay)
-                                .font(.system(.caption, design: .monospaced))
+                                .font(.system(.callout, design: .monospaced))
+                                .foregroundColor(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
-                                .frame(maxWidth: 240, alignment: .leading)
+                                .help(viewModel.screenshotFolderDisplay)
+                            Menu("Choose\u{2026}") {
+                                Button("Other Folder\u{2026}") { viewModel.chooseScreenshotFolder() }
+                                Button("Use ~/Pictures/Screenshots") { viewModel.resetToDefaultFolder() }
+                            }
+                            .fixedSize()
                         }
-                        Spacer()
-                        Button("Browse…") {
-                            viewModel.chooseScreenshotFolder()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.regular)
                     }
-                    .padding(.vertical, 4)
-
-                    HStack(spacing: 4) {
-                        Text("Suggested: ~/Pictures/Screenshots")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                        Spacer()
-                        Button("Use Suggested Folder\u{2026}") {
-                            viewModel.resetToDefaultFolder()
-                        }
-                        .font(.caption2)
-                        .buttonStyle(.plain)
-                        .foregroundColor(.accentColor)
-                    }
-                }
-                .padding(.horizontal, 4)
-            }
-
-            GroupBox(label: Label("Calendar", systemImage: "calendar")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Picker("First Weekday", selection: $viewModel.firstWeekdayPreference) {
-                        Text("Sunday").tag(1)
-                        Text("Monday").tag(2)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 240)
-                    Text("Changes take effect immediately in the date picker.")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
-                .padding(.vertical, 4)
-                .padding(.horizontal, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            GroupBox(label: Label("Image Format", systemImage: "photo")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Picker("Save Format", selection: $viewModel.saveFormatPreference) {
+                    Picker("Format", selection: $viewModel.saveFormatPreference) {
                         Text("PNG").tag(SaveFormat.png)
                         Text("JPEG").tag(SaveFormat.jpeg)
                     }
                     .pickerStyle(.segmented)
-                    .frame(maxWidth: 200)
-                    Text("PNG preserves quality; JPEG produces smaller files.")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
-                .padding(.vertical, 4)
-                .padding(.horizontal, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            GroupBox(label: Label("Export", systemImage: "square.and.arrow.up")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Button("Export History to JSON…") {
-                        viewModel.exportHistoryToJSON()
+                    Picker("Week starts on", selection: $viewModel.firstWeekdayPreference) {
+                        Text("Sunday").tag(1)
+                        Text("Monday").tag(2)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-                    Text("Exports screenshot paths and metadata to a JSON file.")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
+                    .pickerStyle(.segmented)
+                    LabeledContent("History") {
+                        Button("Export to JSON\u{2026}") { viewModel.exportHistoryToJSON() }
+                    }
                 }
-                .padding(.vertical, 4)
-                .padding(.horizontal, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
+
+                ClipboardSettingsSection(store: ClipboardHistoryStore.shared)
             }
+            .formStyle(.grouped)
 
             HStack {
-                Text("Tip: You can point save location to iCloud Drive or any other folder.")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-                    .italic()
                 Spacer()
                 Button("Done") { onClose() }
                     .buttonStyle(.borderedProminent)
-                    .controlSize(.regular)
                     .keyboardShortcut(.defaultAction)
             }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 16)
+            .padding(.top, 4)
         }
-        .padding(24)
-        // Let height follow content; a fixed 420pt clipped the six groups.
-        .frame(width: 520)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .sheet(isPresented: $showHotkeySettings) {
+            HotkeySettingsView()
+                .environmentObject(hotkeyManager)
+        }
     }
 }

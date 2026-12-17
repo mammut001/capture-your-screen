@@ -93,44 +93,33 @@ struct ClipboardSettingsSection: View {
     @State private var confirmingClear = false
 
     var body: some View {
-        GroupBox(label: Label("Clipboard History", systemImage: "doc.on.clipboard")) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Toggle("Remember Copied Items", isOn: $store.isEnabled)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                    Spacer()
-                    Button("Privacy…") { showingPrivacy = true }
-                        .buttonStyle(.bordered)
+        Section {
+            Toggle("Remember copied items", isOn: $store.isEnabled)
+            if store.isEnabled {
+                Picker("Keep", selection: $store.limit) {
+                    ForEach([50, 100, 200, 500], id: \.self) { Text("\($0) items").tag($0) }
                 }
-                HStack {
-                    Picker("Keep", selection: $store.limit) {
-                        ForEach([50, 100, 200, 500], id: \.self) { Text("\($0) items").tag($0) }
-                    }
-                    .frame(width: 180)
-                    .disabled(!store.isEnabled)
+                HStack(spacing: 8) {
                     Spacer()
-                    Button("Clear History…") { confirmingClear = true }
-                        .buttonStyle(.bordered)
+                    Button("Privacy\u{2026}") { showingPrivacy = true }
+                    Button("Clear History\u{2026}") { confirmingClear = true }
                         .disabled(store.items.isEmpty)
                 }
-                Text("Stored only on this Mac. Things that look like API keys are masked and not saved to disk.")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
+                .sheet(isPresented: $showingPrivacy) {
+                    ClipboardPrivacyView(store: store) { showingPrivacy = false }
+                }
+                .confirmationDialog("Clear clipboard history?", isPresented: $confirmingClear) {
+                    Button("Clear, Keep Pinned Items") { store.clearUnpinned() }
+                    Button("Clear Everything, Including Pinned", role: .destructive) { store.clearAll() }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This can\u{2019}t be undone.")
+                }
             }
-            .padding(.vertical, 4)
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .sheet(isPresented: $showingPrivacy) {
-            ClipboardPrivacyView(store: store) { showingPrivacy = false }
-        }
-        .confirmationDialog("Clear clipboard history?", isPresented: $confirmingClear) {
-            Button("Clear, Keep Pinned Items") { store.clearUnpinned() }
-            Button("Clear Everything, Including Pinned", role: .destructive) { store.clearAll() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This can’t be undone.")
+        } header: {
+            Text("Clipboard history")
+        } footer: {
+            Text("Stored only on this Mac. Things that look like API keys are masked and not saved to disk.")
         }
     }
 }
