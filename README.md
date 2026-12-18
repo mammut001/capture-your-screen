@@ -24,7 +24,7 @@
   Enter → Annotate → arrow + blur → Copy.
 -->
 
-<p align="center"><img src="docs/media/menu-bar-panel.png" width="420" alt="The Capture Your Screen menu bar panel: a Take Screenshot button, search, Today and Yesterday filters, a date picker, and the day's captures with Copy and Finder buttons"></p>
+<p align="center"><img src="docs/media/menu-bar-panel.png" width="420" alt="The Capture Your Screen menu bar panel: Screenshots and Clipboard tabs, search, Today and Yesterday filters, a date picker, and the captures in a two-column grid grouped by day"></p>
 
 ---
 
@@ -56,7 +56,7 @@ Off until you turn it on, in the **Clipboard** tab of the menu bar panel.
 
 - **Browse** with a list on the left and the full photo or full text on the right. Filter by Photos, Text or Links, search, and pin what you use often.
 - **Get things out.** Select several items and export them to a folder, drag them out as files, or copy them all at once. Deleting can be undone.
-- **Pause** recording whenever you like, and list apps whose copies should never be recorded (Passwords, Keychain Access, 1Password and Bitwarden are on the list already).
+- **Pause** recording whenever you like from the **⋯** menu, and list apps whose copies should never be recorded (Passwords, Keychain Access, 1Password and Bitwarden are on the list already).
 
 ### API keys and other secrets
 

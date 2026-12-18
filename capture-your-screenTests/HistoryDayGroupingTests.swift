@@ -3,6 +3,26 @@ import XCTest
 
 final class HistoryDayGroupingTests: XCTestCase {
 
+    func testGridGroupsKeepPinnedAndDayItemsUnderTheirOwnHeader() {
+        func item(_ id: String) -> ScreenshotHistoryItem {
+            ScreenshotHistoryItem(id: id, url: URL(fileURLWithPath: "/tmp/\(id).png"),
+                                  date: Date(timeIntervalSince1970: 0), displayTime: "00:00:00", fileSize: nil)
+        }
+        let day1 = Date(timeIntervalSince1970: 86_400)
+        let day2 = Date(timeIntervalSince1970: 0)
+        let rows: [HistoryListRow] = [
+            .pinnedHeader(count: 1), .pinnedItem(item("a")),
+            .dayHeader(date: day1, title: "one", subtitle: "", count: 2), .item(item("a")), .item(item("b")),
+            .dayHeader(date: day2, title: "two", subtitle: "", count: 1), .item(item("c")),
+        ]
+
+        let groups = HistorySectionBuilder.gridGroups(from: rows)
+
+        XCTAssertEqual(groups.map(\.header), [rows[0], rows[2], rows[5]])
+        XCTAssertEqual(groups.map { $0.rows.map(\.id) }, [["pinned-a"], ["item-a", "item-b"], ["item-c"]])
+        XCTAssertEqual(HistorySectionBuilder.gridGroups(from: []), [])
+    }
+
     func testMultiDayGroupingKeepsAllItemsAndSeparateDays() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!

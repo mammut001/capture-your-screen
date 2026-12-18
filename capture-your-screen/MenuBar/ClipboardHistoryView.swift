@@ -20,6 +20,7 @@ struct ClipboardHistoryView: View {
     @State private var filter: ClipboardFilter = .all
     @State private var browser = ClipboardBrowserState()
     @State private var revealed: UUID?
+    @State private var hovered: UUID?
     @State private var reviewing = false
     @State private var notice: Notice?
     @State private var keyMonitor: Any?
@@ -55,7 +56,6 @@ struct ClipboardHistoryView: View {
                     if store.accessDenied { deniedBanner }
                     // Re-render now and then so "gone in 8 min" counts down.
                     TimelineView(.periodic(from: .now, by: 15)) { _ in browserPane }
-                    hintBar
                 }
             }
         }
@@ -141,59 +141,17 @@ struct ClipboardHistoryView: View {
     // MARK: Search and filters
 
     private var searchBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundColor(.secondary)
-            TextField("Search text, links, app name", text: $query)
-                .textFieldStyle(.plain)
-            if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain)
-                    .foregroundColor(.secondary)
-                    .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.05)))
+        PanelSearchField(prompt: "Search text, links, app name", text: $query)
     }
 
     private var filterChips: some View {
-        let live = store.filtered(matching: "")
-        return HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ForEach(ClipboardFilter.allCases) { option in
-                let isOn = option == filter
-                Button {
+                PanelFilterTab(title: option.title, isSelected: option == filter) {
                     filter = option
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(option.title)
-                        Text("\(live.filter(option.includes).count)").monospacedDigit()
-                    }
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .foregroundColor(isOn ? Color(NSColor.windowBackgroundColor) : .primary)
-                    .background(Capsule().fill(isOn ? Color.primary.opacity(0.85) : Color.primary.opacity(0.06)))
-                    .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
-    }
-
-    private var hintBar: some View {
-        HStack {
-            Text("↑↓ browse   ↩ copy   space select   ⌘E export")
-            Spacer()
-            Button(store.isPaused ? "Resume" : "Pause") { store.isPaused.toggle() }
-                .buttonStyle(.plain)
-                .foregroundColor(.accentColor)
-                .help(store.isPaused ? "Resume recording" : "Pause recording")
-        }
-        .font(.caption2)
-        .foregroundColor(.secondary)
-        .padding(.horizontal, 4)
     }
 
     // MARK: Split view
@@ -205,20 +163,15 @@ struct ClipboardHistoryView: View {
             if visible.isEmpty {
                 emptyState
             } else {
-                HStack(spacing: 0) {
+                HStack(spacing: 14) {
                     list(sections)
                         .frame(width: 224)
-                    Divider()
                     detail(visible)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .background(Color(NSColor.controlBackgroundColor).opacity(0.6))
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.primary.opacity(0.025))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08)))
         .overlay(alignment: .bottom) {
             if let notice { noticeView(notice) }
         }
@@ -251,17 +204,16 @@ struct ClipboardHistoryView: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(sections) { section in
                         Text(section.title)
-                            .font(.caption2.weight(.semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(.secondary)
                             .padding(.horizontal, 6)
-                            .padding(.top, 8)
-                            .padding(.bottom, 2)
+                            .padding(.top, section.id == sections.first?.id ? 4 : 12)
+                            .padding(.bottom, 3)
                         ForEach(section.items) { item in
                             row(item)
                         }
                     }
                 }
-                .padding(6)
             }
             .onChange(of: browser.focusedID) { _, id in
                 if let id { proxy.scrollTo(id) }
@@ -269,37 +221,30 @@ struct ClipboardHistoryView: View {
         }
     }
 
+    /// The selection circle only takes space under the pointer or while
+    /// something is selected, so titles get the full row the rest of the time.
     private func row(_ item: ClipboardItem) -> some View {
         let isSelected = browser.selection.contains(item.id)
         let isFocused = browser.selection.isEmpty && browser.focusedItem(in: visibleItems)?.id == item.id
+        let showsCheckbox = hovered == item.id || !browser.selection.isEmpty
+        let fill: Color = isSelected || isFocused
+            ? Color.primary.opacity(0.07)
+            : (hovered == item.id ? Color.primary.opacity(0.035) : .clear)
         return HStack(spacing: 0) {
-            Button {
-                leaveSearchField()
-                browser.toggle(item.id)
-            } label: {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 15))
-                    .foregroundColor(isSelected ? .accentColor : .secondary.opacity(0.6))
-                    .frame(width: 26, height: 48)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isSelected ? "Deselect" : "Select")
-
             Button {
                 leaveSearchField()
                 if browser.focusedID != item.id { revealed = nil }
                 browser.focusedID = item.id
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: 9) {
                     thumbnail(item, size: 38)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title(item))
+                        Text(rowTitle(item))
                             .font(.system(size: 12, weight: .medium))
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Text(meta(item))
-                            .font(.system(size: 10))
+                            .font(.system(size: 10.5))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
@@ -310,12 +255,34 @@ struct ClipboardHistoryView: View {
             }
             .buttonStyle(.plain)
             .simultaneousGesture(TapGesture(count: 2).onEnded { copy(item) })
+            .accessibilityAction(named: isSelected ? "Deselect" : "Select") { browser.toggle(item.id) }
+
+            if showsCheckbox {
+                Button {
+                    leaveSearchField()
+                    browser.toggle(item.id)
+                } label: {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 15))
+                        .foregroundColor(isSelected ? .accentColor : .secondary.opacity(0.7))
+                        .frame(width: 28, height: 48)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(isSelected ? "Deselect (space)" : "Select (space)")
+                .accessibilityLabel(isSelected ? "Deselect" : "Select")
+            }
         }
-        .padding(.trailing, 4)
-        .background(
-            RoundedRectangle(cornerRadius: 9)
-                .fill(isSelected || isFocused ? Color.accentColor.opacity(0.14) : Color.clear)
-        )
+        .padding(.leading, 5)
+        .padding(.trailing, showsCheckbox ? 1 : 6)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(fill))
+        .onHover { inside in
+            if inside {
+                hovered = item.id
+            } else if hovered == item.id {
+                hovered = nil
+            }
+        }
         .id(item.id)
         .contextMenu { menu(for: item) }
     }
@@ -351,14 +318,17 @@ struct ClipboardHistoryView: View {
         if item.kind == .image, let url = store.imageURL(for: item) {
             ClipboardImage(url: url, maxPixels: 160, fill: true)
                 .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         } else {
             let masked = store.isMasked(item)
             Image(systemName: masked ? "key.fill" : (item.kind == .link ? "link" : (item.kind == .image ? "photo" : "text.alignleft")))
                 .font(.system(size: 14))
-                .foregroundColor(masked ? .orange : .accentColor)
+                .foregroundColor(masked ? .orange : .secondary)
                 .frame(width: size, height: size)
-                .background(RoundedRectangle(cornerRadius: 7).fill((masked ? Color.orange : Color.accentColor).opacity(0.12)))
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(masked ? Color.orange.opacity(0.12) : Color.primary.opacity(0.05))
+                )
         }
     }
 
@@ -376,12 +346,10 @@ struct ClipboardHistoryView: View {
 
     private func singleDetail(_ item: ClipboardItem) -> some View {
         let masked = store.isMasked(item)
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 10) {
             if item.kind == .image, let url = store.imageURL(for: item) {
                 ClipboardImage(url: url, maxPixels: 900, fill: false)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.primary.opacity(0.04))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(FileDragSource { stagedFiles(for: [item]) })
                     .help("Drag to Desktop, a folder or a chat")
             } else {
@@ -397,50 +365,56 @@ struct ClipboardHistoryView: View {
                     .padding(12)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.04)))
             }
 
             if masked, let finding = store.secretFinding(for: item) {
                 secretNotice(item, finding)
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title(item))
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
-                Text(detailLine(item))
+            } else if let line = detailLine(item) {
+                Text(line)
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 2) {
                 Button("Copy") { copy(item) }
                     .buttonStyle(.borderedProminent)
-                if item.kind == .link, let url = url(for: item) {
-                    Button("Open") { NSWorkspace.shared.open(url) }
-                }
-                if !masked {
-                    Button("Export…") { export([item]) }
-                }
+                    .help("Copy (\u{21A9})")
                 Spacer()
-                Button {
-                    store.togglePin(item)
-                } label: {
-                    Image(systemName: item.isPinned ? "pin.slash" : "pin")
+                Group {
+                    if item.kind == .link, let url = url(for: item) {
+                        Button { NSWorkspace.shared.open(url) } label: {
+                            Image(systemName: "arrow.up.right.square")
+                        }
+                        .help("Open link")
+                        .accessibilityLabel("Open link")
+                    }
+                    if !masked {
+                        Button { export([item]) } label: {
+                            Image(systemName: "square.and.arrow.down")
+                        }
+                        .help("Export\u{2026} (\u{2318}E)")
+                        .accessibilityLabel("Export")
+                    }
+                    Button {
+                        store.togglePin(item)
+                    } label: {
+                        Image(systemName: item.isPinned ? "pin.slash" : "pin")
+                    }
+                    .disabled(item.isMemoryOnly)
+                    .help(item.isMemoryOnly ? "Keep this item before pinning it" : (item.isPinned ? "Unpin" : "Pin"))
+                    .accessibilityLabel(item.isPinned ? "Unpin" : "Pin")
+                    Button { delete([item]) } label: {
+                        Image(systemName: "trash")
+                    }
+                    .help("Delete")
+                    .accessibilityLabel("Delete")
                 }
-                .disabled(item.isMemoryOnly)
-                .help(item.isMemoryOnly ? "Keep this item before pinning it" : (item.isPinned ? "Unpin" : "Pin"))
-                .accessibilityLabel(item.isPinned ? "Unpin" : "Pin")
-                Button { delete([item]) } label: {
-                    Image(systemName: "trash")
-                }
-                .help("Delete")
-                .accessibilityLabel("Delete")
+                .buttonStyle(PanelIconButtonStyle())
             }
-            .controlSize(.regular)
         }
-        .padding(12)
+        .padding(.top, 4)
     }
 
     @ViewBuilder
@@ -509,7 +483,7 @@ struct ClipboardHistoryView: View {
                 .foregroundColor(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .padding(.horizontal, 8)
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.04)))
                 .overlay(FileDragSource { stagedFiles(for: exportable) })
             }
 
@@ -547,7 +521,7 @@ struct ClipboardHistoryView: View {
                 Button(role: .destructive) { delete(selected) } label: { Text("Delete").frame(maxWidth: .infinity) }
             }
         }
-        .padding(12)
+        .padding(.top, 4)
     }
 
     private func noticeView(_ notice: Notice) -> some View {
@@ -723,16 +697,17 @@ struct ClipboardHistoryView: View {
         item.text.flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 
-    private func title(_ item: ClipboardItem) -> String {
+    /// Photos all look alike as text, so their rows are named after the app
+    /// they came from; the thumbnail says the rest.
+    private func rowTitle(_ item: ClipboardItem) -> String {
         if item.kind == .image {
-            if let size = item.imageSize { return "Photo · \(Int(size.width))×\(Int(size.height))" }
-            return "Photo"
+            return item.sourceApp ?? "Photo"
         }
         if store.isMasked(item), let finding = store.secretFinding(for: item) {
             return finding.label
         }
         var text = String((item.text ?? "").prefix(300))
-            .replacingOccurrences(of: "\n", with: " ⏎ ")
+            .replacingOccurrences(of: "\n", with: " \u{23CE} ")
             .trimmingCharacters(in: .whitespaces)
         if item.kind == .link {
             for scheme in ["https://", "http://"] where text.lowercased().hasPrefix(scheme) {
@@ -754,7 +729,8 @@ struct ClipboardHistoryView: View {
     }
 
     private func meta(_ item: ClipboardItem) -> String {
-        var parts = [item.sourceApp].compactMap { $0 }
+        // An image row already carries its app as the title.
+        var parts = item.kind == .image ? [] : [item.sourceApp].compactMap { $0 }
         if item.isMemoryOnly {
             parts.append("gone in \(minutesLeft(item)) min")
         } else if store.isMasked(item) {
@@ -762,11 +738,17 @@ struct ClipboardHistoryView: View {
         } else {
             parts.append(time(item))
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: " \u{B7} ")
     }
 
-    private func detailLine(_ item: ClipboardItem) -> String {
-        [item.sourceApp, time(item), item.kind == .image ? "PNG" : nil].compactMap { $0 }.joined(separator: " · ")
+    /// What the list row doesn't already say.
+    private func detailLine(_ item: ClipboardItem) -> String? {
+        if item.kind == .image {
+            guard let size = item.imageSize else { return "PNG" }
+            return "\(Int(size.width)) \u{D7} \(Int(size.height)) \u{B7} PNG"
+        }
+        guard item.kind == .text, let count = item.text?.count else { return nil }
+        return count == 1 ? "1 character" : "\(count) characters"
     }
 }
 
