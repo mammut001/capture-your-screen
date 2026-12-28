@@ -48,6 +48,7 @@ struct ClipboardBrowserState: Equatable {
     }
 
     mutating func toggle(_ id: UUID) {
+        focusedID = id
         if selection.remove(id) == nil { selection.insert(id) }
     }
 
@@ -62,14 +63,16 @@ struct ClipboardBrowserState: Equatable {
         let pinned = items.filter(\.isPinned)
         if !pinned.isEmpty { sections.append(ClipboardSection(title: "Pinned", items: pinned)) }
 
-        var order: [String] = []
-        var groups: [String: [ClipboardItem]] = [:]
+        var order: [Date] = []
+        var groups: [Date: [ClipboardItem]] = [:]
         for item in items where !item.isPinned {
-            let title = dayTitle(for: item.date, now: now, calendar: calendar)
-            if groups[title] == nil { order.append(title) }
-            groups[title, default: []].append(item)
+            let day = calendar.startOfDay(for: item.date)
+            if groups[day] == nil { order.append(day) }
+            groups[day, default: []].append(item)
         }
-        sections += order.map { ClipboardSection(title: $0, items: groups[$0] ?? []) }
+        sections += order.map { day in
+            ClipboardSection(title: dayTitle(for: day, now: now, calendar: calendar), items: groups[day] ?? [])
+        }
         return sections
     }
 
