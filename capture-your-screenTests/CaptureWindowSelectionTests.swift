@@ -377,6 +377,8 @@ final class CaptureWindowSelectionTests: XCTestCase {
         for rect in [
             CGRect(x: 0, y: 200, width: 10, height: 10),
             CGRect(x: 1430, y: 890, width: 10, height: 10),
+            CGRect(x: 100, y: 20, width: 500, height: 1200),
+            CGRect(x: 100, y: -500, width: 500, height: 1800),
             screenFrame
         ] {
             let frame = SelectionOverlayLayout.actionControlsFrame(selectionRect: rect, canvasSize: screenFrame.size)

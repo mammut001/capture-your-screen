@@ -197,9 +197,11 @@ enum SelectionOverlayLayout {
     /// Keep the dimensions and actions in one row. The same frame protects
     /// the path from the selection to the controls during hover snapping.
     static func actionControlsFrame(
-        selectionRect rect: CGRect,
+        selectionRect: CGRect,
         canvasSize: CGSize
     ) -> CGRect {
+        // A drag can continue onto another display. Anchor to the visible crop.
+        let rect = selectionRect.intersection(CGRect(origin: .zero, size: canvasSize))
         let width = min(312, canvasSize.width)
         let height: CGFloat = 60
         let x = min(max(0, rect.midX - width / 2), canvasSize.width - width)
