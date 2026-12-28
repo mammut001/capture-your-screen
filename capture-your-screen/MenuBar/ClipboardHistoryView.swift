@@ -484,7 +484,7 @@ struct ClipboardHistoryView: View {
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .padding(.horizontal, 8)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.04)))
-                .overlay(FileDragSource { stagedFiles(for: exportable) })
+                .overlay(FileDragSource { stagedFiles(for: exportable, allowPartial: true) })
             }
 
             if skipped > 0 {
@@ -591,9 +591,13 @@ struct ClipboardHistoryView: View {
         revealed = revealed == item.id ? nil : item.id
     }
 
-    private func stagedFiles(for items: [ClipboardItem]) -> [URL] {
+    private func stagedFiles(for items: [ClipboardItem], allowPartial: Bool = false) -> [URL] {
         do {
-            return try ClipboardExporter.stage(items, from: store)
+            let report = try ClipboardExporter.stageReport(items, from: store, allowPartial: allowPartial)
+            if !report.failures.isEmpty {
+                notice = Notice(message: "Prepared \(report.files.count) · \(report.failures.count) failed")
+            }
+            return report.files
         } catch {
             notice = Notice(message: "Could not prepare files. Check that the items are still available.")
             return []

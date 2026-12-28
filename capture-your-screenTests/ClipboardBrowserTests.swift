@@ -58,6 +58,18 @@ final class ClipboardBrowserTests: XCTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string), "previous")
     }
 
+    func testMixedDragKeepsAvailableFilesWhenImageIsMissing() throws {
+        store.ingestText("note")
+        store.ingestImage(png(width: 4))
+        let image = try XCTUnwrap(store.items.first)
+        try FileManager.default.removeItem(at: XCTUnwrap(store.imageURL(for: image)))
+        let report = try ClipboardExporter.stageReport(store.items, from: store, allowPartial: true)
+        defer { ClipboardExporter.clearStaging() }
+        XCTAssertEqual(report.failures.count, 1)
+        XCTAssertEqual(report.files.count, 1)
+        XCTAssertEqual(try String(contentsOf: XCTUnwrap(report.files.first), encoding: .utf8), "note")
+    }
+
     func testExportReportSeparatesMissingImagesMaskedEntriesAndLinks() throws {
         let link = "https://example.com/hello"
         store.ingestText(link)

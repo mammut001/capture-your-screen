@@ -83,15 +83,20 @@ enum ClipboardExporter {
 
     /// Writes the entries into a fresh temporary folder, for handing to another app
     /// by drag or on the pasteboard.
-    static func stage(_ items: [ClipboardItem], from store: ClipboardHistoryStore) throws -> [URL] {
+    static func stageReport(_ items: [ClipboardItem], from store: ClipboardHistoryStore,
+                            allowPartial: Bool) throws -> Report {
         let folder = stagingRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        do {
-            return try export(items, from: store, to: folder)
-        } catch {
+        let report = exportReport(items, from: store, to: folder)
+        if report.files.isEmpty || (!allowPartial && !report.failures.isEmpty) {
             try? FileManager.default.removeItem(at: folder)
-            throw error
+            if let failure = report.failures.first { throw failure.error }
         }
+        return report
+    }
+
+    static func stage(_ items: [ClipboardItem], from store: ClipboardHistoryStore) throws -> [URL] {
+        try stageReport(items, from: store, allowPartial: false).files
     }
 
     /// Removes files staged by earlier runs. Call at launch.
