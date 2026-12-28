@@ -22,6 +22,7 @@ final class MenuBarViewModel: ObservableObject {
     @Published private(set) var permissionStatus: PermissionStatus = .notDetermined
     /// Mirrors store preview map so cards re-render without rebuilding day sections.
     @Published private(set) var thumbnailsByID: [String: NSImage] = [:]
+    @Published private(set) var failedThumbnailIDs: Set<String> = []
 
     private let captureCoordinator: CaptureCoordinator
     private let screenshotStore: ScreenshotStore
@@ -72,6 +73,7 @@ final class MenuBarViewModel: ObservableObject {
             }
             .store(in: &cancellables)
 
+        screenshotStore.$failedThumbnailIDs.assign(to: &$failedThumbnailIDs)
         screenshotStore.$thumbnailsByID
             .receive(on: RunLoop.main)
             .sink { [weak self] thumbs in

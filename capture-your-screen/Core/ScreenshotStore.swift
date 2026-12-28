@@ -30,6 +30,7 @@ final class ScreenshotStore: ObservableObject {
     @Published private(set) var screenshots: [ScreenshotRecord] = []
     /// Lazy preview images keyed by record id (standardized path).
     @Published private(set) var thumbnailsByID: [String: NSImage] = [:]
+    @Published private(set) var failedThumbnailIDs: Set<String> = []
 
     let resolver: StorageResolver
     private let saveFormatProvider: @MainActor () -> SaveFormat
@@ -152,6 +153,7 @@ final class ScreenshotStore: ObservableObject {
 
         // Always open the bookmark **root**, never the date subfolder.
         guard resolver.ensureFolderAccess() else {
+            failedThumbnailIDs.insert(key)
             return
         }
 
@@ -187,6 +189,7 @@ final class ScreenshotStore: ObservableObject {
             if let thumbnail {
                 self.finishThumbnailLoad(cacheKey: key, thumbnail: thumbnail, taskID: taskID)
             } else {
+                self.failedThumbnailIDs.insert(key)
                 self.finishThumbnailTaskSlot(forKey: key, taskID: taskID)
             }
         }
@@ -196,6 +199,7 @@ final class ScreenshotStore: ObservableObject {
 
     /// Updates only the thumbnail map — never rewrites `screenshots`.
     private func publishThumbnail(_ thumbnail: NSImage, forKey key: String) {
+        if failedThumbnailIDs.contains(key) { failedThumbnailIDs.remove(key) }
         if thumbnailsByID[key] === thumbnail { return }
         thumbnailsByID = HistorySectionBuilder.applyingThumbnail(thumbnail, for: key, to: thumbnailsByID)
     }
@@ -227,6 +231,7 @@ final class ScreenshotStore: ObservableObject {
             thumbnailTask.task.cancel()
         }
         thumbnailTasks.removeAll()
+        failedThumbnailIDs = []
         pendingThumbnailIDs.removeAll()
         activeThumbnailLoads = 0
     }
@@ -257,12 +262,11 @@ final class ScreenshotStore: ObservableObject {
             }
         }
 
-        cancelAllThumbnailTasks()
-
         let folderURL: URL
         do {
             folderURL = try resolver.accessFolder()
         } catch {
+            cancelAllThumbnailTasks()
             screenshots = []
             thumbnailsByID = [:]
             hasLoadedHistory = true
@@ -273,6 +277,7 @@ final class ScreenshotStore: ObservableObject {
         let fm = FileManager.default
 
         guard fm.fileExists(atPath: folderURL.path) else {
+            cancelAllThumbnailTasks()
             screenshots = []
             thumbnailsByID = [:]
             hasLoadedHistory = true
@@ -298,6 +303,15 @@ final class ScreenshotStore: ObservableObject {
         }
 
         let activeKeys = Set(records.map { thumbnailCacheKey(for: $0.url) })
+        // Visible tiles may never receive another onAppear after a refresh.
+        // Keep their in-flight work and discard only requests for removed files.
+        for key in thumbnailTasks.keys where !activeKeys.contains(key) {
+            clearThumbnailTask(forKey: key)
+        }
+        pendingThumbnailIDs.removeAll { !activeKeys.contains($0) }
+        if !failedThumbnailIDs.isSubset(of: activeKeys) {
+            failedThumbnailIDs.formIntersection(activeKeys)
+        }
         let pruned = thumbnailsByID.filter { activeKeys.contains($0.key) }
         if pruned.count != thumbnailsByID.count {
             thumbnailsByID = pruned
@@ -307,6 +321,7 @@ final class ScreenshotStore: ObservableObject {
         if !HistorySectionBuilder.membershipEquals(screenshots, records) {
             screenshots = records
         }
+        drainPendingThumbnailLoads()
         hasLoadedHistory = true
         lastRefreshAt = Date()
         startWatchingScreenshotFolder(forceRestart: true)
@@ -450,6 +465,7 @@ final class ScreenshotStore: ObservableObject {
         try FileManager.default.trashItem(at: record.url, resultingItemURL: nil)
         invalidateScanAfterLocalMutation()
         clearThumbnailTask(forKey: key)
+        failedThumbnailIDs.remove(key)
         var nextThumbs = thumbnailsByID
         nextThumbs.removeValue(forKey: key)
         thumbnailsByID = nextThumbs
