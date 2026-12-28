@@ -1,6 +1,18 @@
 import Foundation
 import AppKit
 
+enum HistoryEmptyState {
+    case noCaptures, emptyDay, noMatches
+
+    init(query: String, browsingByDate: Bool) {
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            self = browsingByDate ? .emptyDay : .noCaptures
+        } else {
+            self = .noMatches
+        }
+    }
+}
+
 /// One row in the default multi-day history scroll list.
 /// Flattening headers + cards lets `LazyVStack` virtualize each card independently
 /// instead of materializing an entire day at once.

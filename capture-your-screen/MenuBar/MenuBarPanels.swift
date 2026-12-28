@@ -328,6 +328,7 @@ struct MenuBarView: View {
                 } label: {
                     Image(systemName: "doc.on.doc")
                 }
+                .disabled(viewModel.filteredHistoryItems.isEmpty)
                 .help("Copy latest screenshot for this date")
                 .accessibilityLabel("Copy latest screenshot for this date")
 
@@ -349,20 +350,10 @@ struct MenuBarView: View {
         if viewModel.browsingByDate {
             let items = viewModel.filteredHistoryItems(matching: searchText)
             historyScroll(items: items)
-        } else if historyIsEmpty {
-            emptyMessage(
-                icon: "photo.on.rectangle",
-                title: "No screenshots yet",
-                detail: "Take a screenshot and it shows up here."
-            )
         } else {
             let groups = HistorySectionBuilder.gridGroups(from: viewModel.historyRows(matching: searchText))
             if groups.isEmpty {
-                emptyMessage(
-                    icon: "magnifyingglass",
-                    title: "No matching screenshots",
-                    detail: "Try a filename, format, or capture time."
-                )
+                emptyHistoryMessage
             } else {
                 ScrollView {
                     LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 10) {
@@ -484,21 +475,39 @@ struct MenuBarView: View {
     }
 
     @ViewBuilder
+    private var emptyHistoryMessage: some View {
+        switch HistoryEmptyState(query: searchText, browsingByDate: viewModel.browsingByDate) {
+        case .noCaptures:
+            emptyMessage(
+                icon: "photo.on.rectangle",
+                title: "No screenshots yet",
+                detail: "Take a screenshot and it shows up here."
+            )
+        case .emptyDay:
+            emptyMessage(
+                icon: "calendar.badge.exclamationmark",
+                title: "No screenshots on this day",
+                detail: "Try another date or clear the filter to browse all captures."
+            ) {
+                Button("Show All Captures") { viewModel.clearDateFilter() }
+                    .controlSize(.small)
+            }
+        case .noMatches:
+            emptyMessage(
+                icon: "magnifyingglass",
+                title: "No matching screenshots",
+                detail: "Try a filename, format, or capture time."
+            ) {
+                Button("Clear Search") { searchText = "" }
+                    .controlSize(.small)
+            }
+        }
+    }
+
+    @ViewBuilder
     private func historyScroll(items: [ScreenshotHistoryItem]) -> some View {
         if items.isEmpty {
-            emptyMessage(
-                icon: searchText.isEmpty ? "calendar.badge.exclamationmark" : "magnifyingglass",
-                title: searchText.isEmpty ? "No screenshots on this day" : "No matching screenshots",
-                detail: searchText.isEmpty ? "Try another date or clear the filter to browse all captures." : "Try adjusting your search query."
-            ) {
-                if searchText.isEmpty {
-                    Button("Show All Captures") { viewModel.clearDateFilter() }
-                        .controlSize(.small)
-                } else {
-                    Button("Clear Search") { searchText = "" }
-                        .controlSize(.small)
-                }
-            }
+            emptyHistoryMessage
         } else {
             ScrollView {
                 LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 10) {
@@ -576,10 +585,6 @@ struct MenuBarView: View {
             if case .item(let item) = $0 { return item.id }
             return nil
         }
-    }
-
-    private var historyIsEmpty: Bool {
-        viewModel.historySections.isEmpty
     }
 
     private static let mediumDateFormatter: DateFormatter = {

@@ -3,6 +3,18 @@ import XCTest
 
 final class HistoryDayGroupingTests: XCTestCase {
 
+    func testBlankSearchKeepsTheEmptyStateForTheCurrentScope() {
+        for query in ["", "   ", "\t\n"] {
+            XCTAssertEqual(HistoryEmptyState(query: query, browsingByDate: false), .noCaptures)
+            XCTAssertEqual(HistoryEmptyState(query: query, browsingByDate: true), .emptyDay)
+        }
+    }
+
+    func testUnmatchedSearchShowsClearSearchInBothScopes() {
+        XCTAssertEqual(HistoryEmptyState(query: " cat ", browsingByDate: false), .noMatches)
+        XCTAssertEqual(HistoryEmptyState(query: " cat ", browsingByDate: true), .noMatches)
+    }
+
     func testGridGroupsKeepPinnedAndDayItemsUnderTheirOwnHeader() {
         func item(_ id: String) -> ScreenshotHistoryItem {
             ScreenshotHistoryItem(id: id, url: URL(fileURLWithPath: "/tmp/\(id).png"),
