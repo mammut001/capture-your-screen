@@ -345,35 +345,47 @@ final class ClipboardHistoryStore: ObservableObject {
 
     // MARK: Actions
 
-    func copy(_ item: ClipboardItem) {
-        pasteboard.clearContents()
+    @discardableResult
+    func copy(_ item: ClipboardItem) -> Bool {
+        let entry = NSPasteboardItem()
         switch item.kind {
         case .text, .link:
+            guard let text = item.text, entry.setString(text, forType: .string) else { return false }
             if secretFinding(for: item) != nil {
-                pasteboard.declareTypes([.string, Self.concealedType], owner: nil)
-                pasteboard.setData(Data(), forType: Self.concealedType)
+                guard entry.setData(Data(), forType: Self.concealedType) else { return false }
             }
-            pasteboard.setString(item.text ?? "", forType: .string)
         case .image:
-            if let url = imageURL(for: item), let data = try? Data(contentsOf: url) {
-                pasteboard.setData(data, forType: .png)
-            }
+            guard let data = try? imageData(for: item), entry.setData(data, forType: .png) else { return false }
         }
-        noteWrite()
+        return write([entry])
+    }
+
+    func imageData(for item: ClipboardItem) throws -> Data {
+        guard let url = imageURL(for: item) else { throw CocoaError(.fileNoSuchFile) }
+        let data = try Data(contentsOf: url)
+        guard !data.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        return data
     }
 
     /// Puts several text entries on the pasteboard as one string.
-    func copy(text: String) {
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
-        noteWrite()
+    @discardableResult
+    func copy(text: String) -> Bool {
+        write([text as NSString])
     }
 
     /// Puts several entries on the pasteboard at once, as files.
-    func copy(files urls: [URL]) {
+    @discardableResult
+    func copy(files urls: [URL]) -> Bool {
+        write(urls.map { $0 as NSURL })
+    }
+
+    private func write(_ entries: [NSPasteboardWriting]) -> Bool {
+        // Prepare all payloads before replacing the user's current clipboard.
+        guard !entries.isEmpty else { return false }
         pasteboard.clearContents()
-        pasteboard.writeObjects(urls.map { $0 as NSURL })
+        let success = pasteboard.writeObjects(entries)
         noteWrite()
+        return success
     }
 
     /// Our own writes are not new history. Re-using an entry also leaves its
