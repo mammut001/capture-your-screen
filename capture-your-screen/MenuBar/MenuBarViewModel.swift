@@ -12,7 +12,7 @@ final class MenuBarViewModel: ObservableObject {
     @Published var currentHotkeyDisplay: String = HotkeyConfiguration.default.displayString
     @Published var isCapturing: Bool = false
     @Published var errorMessage: String?
-    @Published var showCopyToast: Bool = false
+    @Published private(set) var historyToast: HistoryToast?
 
     @Published var visibleMonth: Date = Date()
     @Published var selectedDate: Date = Date()
@@ -30,7 +30,7 @@ final class MenuBarViewModel: ObservableObject {
     private var lastMembershipSignature: [String] = []
     /// Counts full section rebuilds (tests / diagnostics).
     private(set) var sectionRebuildCount = 0
-    private var copyToastTask: Task<Void, Never>?
+    private var toastTask: Task<Void, Never>?
 
     @Published var selectedForBatch: Set<String> = []
     @Published var isBatchMode: Bool = false
@@ -223,13 +223,7 @@ final class MenuBarViewModel: ObservableObject {
     }
 
     func deleteScreenshot(_ item: ScreenshotHistoryItem) {
-        do {
-            try screenshotStore.delete(id: item.id)
-            setPinned(item.id, false)
-            // Membership publisher will rebuild sections once.
-        } catch {
-            showError(error.localizedDescription)
-        }
+        moveToTrash([item.id])
     }
 
     var hasValidFolder: Bool {
@@ -549,7 +543,7 @@ final class MenuBarViewModel: ObservableObject {
             showError("Could not copy the screenshot to the clipboard.")
             return
         }
-        showCopySuccess()
+        showToast(.copiedScreenshot)
     }
 
     nonisolated private static func loadImageDataFromDisk(at url: URL) async -> Data? {
@@ -579,18 +573,18 @@ final class MenuBarViewModel: ObservableObject {
         return ok
     }
 
-    func flashCopyToast() { showCopySuccess() }
+    func flashCopyToast() { showToast(.copiedClipboardContent) }
 
-    private func showCopySuccess() {
-        copyToastTask?.cancel()
+    private func showToast(_ toast: HistoryToast) {
+        toastTask?.cancel()
         withAnimation(.easeInOut(duration: 0.3)) {
-            showCopyToast = true
+            historyToast = toast
         }
-        copyToastTask = Task {
+        toastTask = Task {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.3)) {
-                showCopyToast = false
+                historyToast = nil
             }
         }
     }
@@ -600,8 +594,17 @@ final class MenuBarViewModel: ObservableObject {
         selectedForBatch.removeAll()
     }
 
-    func selectAllVisible(_ ids: [String]) {
-        selectedForBatch.formUnion(ids)
+    func visibleScreenshotIDs(matching query: String) -> Set<String> {
+        Set(filteredHistoryItems(matching: query).lazy.map(\.id))
+    }
+
+    func selectAllVisible(_ ids: Set<String>) {
+        selectedForBatch = ids
+    }
+
+    func retainVisibleSelection(_ ids: Set<String>) {
+        guard !selectedForBatch.isSubset(of: ids) else { return }
+        selectedForBatch.formIntersection(ids)
     }
 
     func exitBatchMode() {
@@ -617,18 +620,32 @@ final class MenuBarViewModel: ObservableObject {
         }
     }
 
-    func batchDelete() {
+    func batchDelete(matching query: String) {
+        // Recheck at action time in case the panel hasn't rendered a filter change yet.
+        retainVisibleSelection(visibleScreenshotIDs(matching: query))
         guard !selectedForBatch.isEmpty else { return }
-        let ids = Array(selectedForBatch)
-        selectedForBatch.removeAll()
-        isBatchMode = false
+        let ids = selectedForBatch
+        exitBatchMode()
+        moveToTrash(ids)
+    }
+
+    private func moveToTrash(_ ids: Set<String>) {
+        var moved = 0
+        var failure: Error?
         for id in ids {
             do {
                 try screenshotStore.delete(id: id)
                 setPinned(id, false)
+                moved += 1
             } catch {
-                showError(error.localizedDescription)
+                failure = error
             }
+        }
+        if moved > 0 {
+            showToast(.movedToTrash(count: moved))
+        }
+        if let failure {
+            showError(failure.localizedDescription)
         }
     }
 

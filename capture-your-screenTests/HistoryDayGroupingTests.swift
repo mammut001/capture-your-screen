@@ -122,6 +122,41 @@ final class HistoryDayGroupingTests: XCTestCase {
         }
     }
 
+    func testBatchSelectionDropsHiddenItemsAndDoesNotRestoreThem() {
+        let store = ScreenshotStore()
+        let hotkey = HotkeyManager()
+        let viewModel = MenuBarViewModel(
+            captureCoordinator: CaptureCoordinator(screenshotStore: store, hotkeyManager: hotkey),
+            screenshotStore: store,
+            hotkeyManager: hotkey
+        )
+        let alpha = ScreenshotRecord(url: URL(fileURLWithPath: "/tmp/alpha.png"), date: Date())
+        let beta = ScreenshotRecord(url: URL(fileURLWithPath: "/tmp/beta.png"),
+                                    date: alpha.date.addingTimeInterval(-172_800))
+        viewModel.applyScreenshotMembership([alpha, beta])
+        viewModel.toggleBatchMode()
+        viewModel.selectAllVisible(viewModel.visibleScreenshotIDs(matching: ""))
+        XCTAssertEqual(viewModel.selectedForBatch, [alpha.id, beta.id])
+
+        viewModel.retainVisibleSelection(viewModel.visibleScreenshotIDs(matching: " ALPHA "))
+        XCTAssertEqual(viewModel.selectedForBatch, [alpha.id])
+        viewModel.retainVisibleSelection(viewModel.visibleScreenshotIDs(matching: ""))
+        XCTAssertEqual(viewModel.selectedForBatch, [alpha.id])
+
+        viewModel.applyDate(beta.date)
+        let visible = viewModel.visibleScreenshotIDs(matching: "")
+        XCTAssertEqual(visible, [beta.id])
+        viewModel.retainVisibleSelection(visible)
+        XCTAssertTrue(viewModel.selectedForBatch.isEmpty)
+
+        // Simulate a search change before SwiftUI delivers its onChange callback.
+        viewModel.selectAllVisible(visible)
+        viewModel.batchDelete(matching: "alpha")
+        XCTAssertTrue(viewModel.selectedForBatch.isEmpty)
+        XCTAssertTrue(viewModel.isBatchMode)
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
     func testViewModelHistoryRowsMirrorFullSections() {
         let store = ScreenshotStore()
         let hotkey = HotkeyManager()
