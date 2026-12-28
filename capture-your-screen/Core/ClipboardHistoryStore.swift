@@ -251,10 +251,19 @@ final class ClipboardHistoryStore: ObservableObject {
     func ingestImage(_ png: Data, app: (name: String?, bundleID: String?) = (nil, nil)) {
         let hash = Self.hash(png)
         let id = UUID()
-        var file: String?
-        if !items.contains(where: { $0.contentHash == hash }) {
+        let file: String
+        if let existing = items.first(where: { $0.contentHash == hash }),
+           let url = imageURL(for: existing),
+           FileManager.default.fileExists(atPath: url.path) {
+            file = url.lastPathComponent
+        } else {
+            // A fresh filename also invalidates a failed preview for a missing file.
             file = "\(id.uuidString).png"
-            try? png.write(to: directory.appendingPathComponent(file!))
+            do {
+                try png.write(to: directory.appendingPathComponent(file), options: .atomic)
+            } catch {
+                return
+            }
         }
         let size = NSBitmapImageRep(data: png).map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) }
         insert(ClipboardItem(id: id, kind: .image, text: nil, imageFile: file, imageSize: size,
@@ -268,6 +277,10 @@ final class ClipboardHistoryStore: ObservableObject {
         // and keeps what the user already decided about it.
         if let existing = items.firstIndex(where: { $0.contentHash == item.contentHash }) {
             var old = items.remove(at: existing)
+            if new.kind == .image {
+                old.imageFile = new.imageFile
+                old.imageSize = new.imageSize
+            }
             old.sourceApp = new.sourceApp
             old.sourceBundleID = new.sourceBundleID
             old.date = new.date

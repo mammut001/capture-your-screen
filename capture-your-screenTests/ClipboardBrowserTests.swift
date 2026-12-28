@@ -93,6 +93,27 @@ final class ClipboardBrowserTests: XCTestCase {
         XCTAssertTrue(report.files.isEmpty)
     }
 
+    func testRecopyRepairsPinnedImageWithoutDuplicatingIt() throws {
+        let data = png(width: 7)
+        store.ingestImage(data)
+        let item = try XCTUnwrap(store.items.first)
+        store.togglePin(item)
+        let url = try XCTUnwrap(store.imageURL(for: item))
+        try FileManager.default.removeItem(at: url)
+        store.ingestImage(data)
+        XCTAssertEqual(store.items.map(\.id), [item.id])
+        XCTAssertTrue(store.items[0].isPinned)
+        XCTAssertTrue(store.copy(store.items[0]))
+        XCTAssertEqual(pasteboard.data(forType: .png), data)
+    }
+
+    func testFailedImageWriteDoesNotAddBrokenHistoryItem() throws {
+        try FileManager.default.removeItem(at: dir)
+        try Data().write(to: dir)
+        store.ingestImage(png(width: 8))
+        XCTAssertTrue(store.items.isEmpty)
+    }
+
     func testCopyImageAndLinkUseTheirOriginalTypes() throws {
         let image = png(width: 7)
         store.ingestImage(image)
