@@ -65,18 +65,18 @@ struct SelectionOverlayView: View {
                     actionButtons(for: rect, canvasSize: geo.size)
                 }
 
-                // Instruction label — fixed at top, never moves
+                let controlsAtTop = protectedUIRects(canvasSize: geo.size).contains { $0.minY < 160 }
                 instructionLabel
-                    .padding(.top, 24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .padding(.vertical, 24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: controlsAtTop ? .bottom : .top)
                     .allowsHitTesting(false)
 
                 // Key visualizer — overlaid independently so it doesn't shift the label
                 if showKeyVisualizer {
                     KeyVisualizerView(config: hotkeyConfig, isActive: false)
                         .transition(.scale(scale: 0.85).combined(with: .opacity))
-                        .padding(.top, 72)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.vertical, 72)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: controlsAtTop ? .bottom : .top)
                         .allowsHitTesting(false)
                 }
             }
@@ -161,18 +161,6 @@ struct SelectionOverlayView: View {
                     .shadow(radius: 1)
                     .position(point)
             }
-
-            // Dimensions label inside/below selection
-            Text("\(Int(rect.width)) × \(Int(rect.height))")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(.white)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 4))
-                .position(
-                    x: min(max(rect.midX, 42), max(42, screen.frame.width - 42)),
-                    y: rect.maxY + 24 <= screen.frame.height ? rect.maxY + 16 : max(10, rect.minY - 16)
-                )
         }
     }
 
@@ -305,7 +293,22 @@ struct SelectionOverlayView: View {
     // MARK: - Action buttons
 
     private func actionButtons(for rect: CGRect, canvasSize: CGSize) -> some View {
-        HStack(spacing: 12) {
+        let frame = SelectionOverlayLayout.actionControlsFrame(selectionRect: rect, canvasSize: canvasSize)
+        let size = ScreenshotCropping.pixelRect(
+            forScreenLocalRect: rect,
+            logicalScreenSize: canvasSize,
+            imagePixelSize: frozenImage.pixelDimensions
+        )?.size ?? rect.integral.size
+        return HStack(spacing: 8) {
+            Text("\(Int(size.width)) × \(Int(size.height)) px")
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundColor(.white)
+                .frame(width: 107, height: 26)
+                .background(Color.black.opacity(0.78), in: Capsule())
+                .allowsHitTesting(false)
+
             // X button — cancel selection and let user re-select via hover immediately
             Button(action: {
                 let chrome = protectedUIRects(canvasSize: canvasSize)
@@ -373,10 +376,8 @@ struct SelectionOverlayView: View {
             }
             .buttonStyle(.plain)
         }
-        .position(
-            x: min(max(rect.midX, 100), max(100, canvasSize.width - 100)),
-            y: rect.maxY + 50 <= canvasSize.height ? rect.maxY + 30 : max(24, rect.minY - 30)
-        )
+        .frame(width: frame.width, height: frame.height)
+        .position(x: frame.midX, y: frame.midY)
     }
 
     // MARK: - Helpers
