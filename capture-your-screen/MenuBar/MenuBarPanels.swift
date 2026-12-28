@@ -56,8 +56,8 @@ struct MenuBarView: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
-                if viewModel.showCopyToast {
-                    CopyToastView()
+                if let toast = viewModel.historyToast {
+                    HistoryToastView(toast: toast)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 if let msg = viewModel.errorMessage {
@@ -107,12 +107,15 @@ struct MenuBarView: View {
     }
 
     private var batchDeleteBar: some View {
-        HStack(spacing: 12) {
-            Text("\(viewModel.selectedForBatch.count) selected")
+        let visibleIDs = visibleItemIDs
+        let selection = viewModel.selectedForBatch.intersection(visibleIDs)
+        return HStack(spacing: 12) {
+            Text("\(selection.count) selected")
                 .font(.caption.bold())
             Button("Select All") {
-                viewModel.selectAllVisible(visibleItemIDs)
+                viewModel.selectAllVisible(visibleIDs)
             }
+            .disabled(selection == visibleIDs)
             .buttonStyle(.borderless)
             .controlSize(.small)
             Spacer()
@@ -122,12 +125,15 @@ struct MenuBarView: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             Button("Move to Trash") {
-                viewModel.batchDelete()
+                viewModel.batchDelete(matching: searchText)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
             .tint(.red)
-            .disabled(viewModel.selectedForBatch.isEmpty)
+            .disabled(selection.isEmpty)
+        }
+        .onChange(of: visibleIDs, initial: true) { _, ids in
+            viewModel.retainVisibleSelection(ids)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -568,14 +574,8 @@ struct MenuBarView: View {
     }
 
     /// IDs of cards currently listed (respecting date filter and search).
-    private var visibleItemIDs: [String] {
-        if viewModel.browsingByDate {
-            return viewModel.filteredHistoryItems(matching: searchText).map(\.id)
-        }
-        return viewModel.historyRows(matching: searchText).compactMap {
-            if case .item(let item) = $0 { return item.id }
-            return nil
-        }
+    private var visibleItemIDs: Set<String> {
+        viewModel.visibleScreenshotIDs(matching: searchText)
     }
 
     private var historyIsEmpty: Bool {
