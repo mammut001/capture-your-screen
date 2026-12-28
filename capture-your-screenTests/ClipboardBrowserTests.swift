@@ -44,6 +44,88 @@ final class ClipboardBrowserTests: XCTestCase {
 
     // MARK: Export
 
+    func testMissingImagePreservesClipboardAndStopsBulkCopy() throws {
+        store.ingestText("note")
+        store.ingestImage(png(width: 4))
+        let image = try XCTUnwrap(store.items.first)
+        try FileManager.default.removeItem(at: XCTUnwrap(store.imageURL(for: image)))
+        XCTAssertTrue(store.copy(text: "previous"))
+        let changeCount = pasteboard.changeCount
+        XCTAssertFalse(store.copy(image))
+        XCTAssertFalse(store.copy(files: []))
+        XCTAssertThrowsError(try ClipboardExporter.stage(store.items.reversed(), from: store))
+        XCTAssertEqual(pasteboard.changeCount, changeCount)
+        XCTAssertEqual(pasteboard.string(forType: .string), "previous")
+    }
+
+    func testMixedDragKeepsAvailableFilesWhenImageIsMissing() throws {
+        store.ingestText("note")
+        store.ingestImage(png(width: 4))
+        let image = try XCTUnwrap(store.items.first)
+        try FileManager.default.removeItem(at: XCTUnwrap(store.imageURL(for: image)))
+        let report = try ClipboardExporter.stageReport(store.items, from: store, allowPartial: true)
+        defer { ClipboardExporter.clearStaging() }
+        XCTAssertEqual(report.failures.count, 1)
+        XCTAssertEqual(report.files.count, 1)
+        XCTAssertEqual(try String(contentsOf: XCTUnwrap(report.files.first), encoding: .utf8), "note")
+    }
+
+    func testExportReportSeparatesMissingImagesMaskedEntriesAndLinks() throws {
+        let link = "https://example.com/hello"
+        store.ingestText(link)
+        store.ingestText(secret)
+        store.ingestImage(png(width: 4))
+        let image = try XCTUnwrap(store.items.first)
+        try FileManager.default.removeItem(at: XCTUnwrap(store.imageURL(for: image)))
+        let report = ClipboardExporter.exportReport(store.items, from: store, to: out)
+        XCTAssertEqual(report.summary, "Exported 1 item · 1 secret skipped · 1 failed")
+        XCTAssertEqual(report.failures.first?.name.hasSuffix(".png"), true)
+        let file = try XCTUnwrap(report.files.first)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), link)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.path), [file.lastPathComponent])
+    }
+
+    func testExportReportsAllWriteFailures() {
+        store.ingestText("one")
+        store.ingestText("two")
+        let report = ClipboardExporter.exportReport(store.items, from: store, to: out.appendingPathComponent("missing"))
+        XCTAssertEqual(report.summary, "Exported 0 items · 2 failed")
+        XCTAssertTrue(report.files.isEmpty)
+    }
+
+    func testRecopyRepairsPinnedImageWithoutDuplicatingIt() throws {
+        let data = png(width: 7)
+        store.ingestImage(data)
+        let item = try XCTUnwrap(store.items.first)
+        store.togglePin(item)
+        let url = try XCTUnwrap(store.imageURL(for: item))
+        try FileManager.default.removeItem(at: url)
+        store.ingestImage(data)
+        XCTAssertEqual(store.items.map(\.id), [item.id])
+        XCTAssertTrue(store.items[0].isPinned)
+        XCTAssertTrue(store.copy(store.items[0]))
+        XCTAssertEqual(pasteboard.data(forType: .png), data)
+    }
+
+    func testFailedImageWriteDoesNotAddBrokenHistoryItem() throws {
+        try FileManager.default.removeItem(at: dir)
+        try Data().write(to: dir)
+        store.ingestImage(png(width: 8))
+        XCTAssertTrue(store.items.isEmpty)
+    }
+
+    func testCopyImageAndLinkUseTheirOriginalTypes() throws {
+        let image = png(width: 7)
+        store.ingestImage(image)
+        XCTAssertTrue(store.copy(try XCTUnwrap(store.items.first)))
+        XCTAssertEqual(pasteboard.data(forType: .png), image)
+        let link = "https://example.com/hello"
+        store.ingestText(link)
+        XCTAssertEqual(store.items.first?.kind, .link)
+        XCTAssertTrue(store.copy(try XCTUnwrap(store.items.first)))
+        XCTAssertEqual(pasteboard.string(forType: .string), link)
+    }
+
     func testExportWritesImagesAndText() throws {
         let data = png(width: 4)
         store.ingestImage(data, app: ("WeChat", nil))

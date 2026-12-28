@@ -8,25 +8,27 @@ enum ClipboardExporter {
         items.filter { !store.isMasked($0) }
     }
 
-    /// Writes each exportable entry into `folder` and returns the created files.
-    /// Existing files are never replaced; a number is appended to the name instead.
-    static func export(_ items: [ClipboardItem], from store: ClipboardHistoryStore, to folder: URL,
-                       timeZone: TimeZone = .current) throws -> [URL] {
-        let fm = FileManager.default
-        var written: [URL] = []
-        for item in exportable(items, in: store) {
-            let data: Data
-            let ext: String
-            switch item.kind {
-            case .image:
-                guard let source = store.imageURL(for: item), let bytes = try? Data(contentsOf: source) else { continue }
-                data = bytes
-                ext = "png"
-            case .text, .link:
-                data = Data((item.text ?? "").utf8)
-                ext = "txt"
-            }
+    struct Report {
+        var files: [URL] = []
+        var skipped = 0
+        var failures: [(name: String, error: Error)] = []
 
+        var summary: String {
+            var message = files.count == 1 ? "Exported 1 item" : "Exported \(files.count) items"
+            if skipped > 0 { message += skipped == 1 ? " · 1 secret skipped" : " · \(skipped) secrets skipped" }
+            if !failures.isEmpty { message += " · \(failures.count) failed" }
+            return message
+        }
+    }
+
+    /// Continue after individual file errors so the user can see what succeeded.
+    static func exportReport(_ items: [ClipboardItem], from store: ClipboardHistoryStore, to folder: URL,
+                             timeZone: TimeZone = .current) -> Report {
+        let fm = FileManager.default
+        let eligible = exportable(items, in: store)
+        var report = Report(skipped: items.count - eligible.count)
+        for item in eligible {
+            let ext = item.kind == .image ? "png" : "txt"
             let base = baseName(for: item, timeZone: timeZone)
             var url = folder.appendingPathComponent("\(base).\(ext)")
             var n = 2
@@ -34,10 +36,29 @@ enum ClipboardExporter {
                 url = folder.appendingPathComponent("\(base) \(n).\(ext)")
                 n += 1
             }
-            try data.write(to: url, options: .withoutOverwriting)
-            written.append(url)
+            do {
+                let data: Data
+                switch item.kind {
+                case .image:
+                    data = try store.imageData(for: item)
+                case .text, .link:
+                    guard let text = item.text else { throw CocoaError(.fileReadCorruptFile) }
+                    data = Data(text.utf8)
+                }
+                try data.write(to: url, options: .withoutOverwriting)
+                report.files.append(url)
+            } catch {
+                report.failures.append((url.lastPathComponent, error))
+            }
         }
-        return written
+        return report
+    }
+
+    static func export(_ items: [ClipboardItem], from store: ClipboardHistoryStore, to folder: URL,
+                       timeZone: TimeZone = .current) throws -> [URL] {
+        let report = exportReport(items, from: store, to: folder, timeZone: timeZone)
+        if let failure = report.failures.first { throw failure.error }
+        return report.files
     }
 
     /// "WeChat 2026-12-17 14.32.05"
@@ -62,10 +83,20 @@ enum ClipboardExporter {
 
     /// Writes the entries into a fresh temporary folder, for handing to another app
     /// by drag or on the pasteboard.
-    static func stage(_ items: [ClipboardItem], from store: ClipboardHistoryStore) throws -> [URL] {
+    static func stageReport(_ items: [ClipboardItem], from store: ClipboardHistoryStore,
+                            allowPartial: Bool) throws -> Report {
         let folder = stagingRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return try export(items, from: store, to: folder)
+        let report = exportReport(items, from: store, to: folder)
+        if report.files.isEmpty || (!allowPartial && !report.failures.isEmpty) {
+            try? FileManager.default.removeItem(at: folder)
+            if let failure = report.failures.first { throw failure.error }
+        }
+        return report
+    }
+
+    static func stage(_ items: [ClipboardItem], from store: ClipboardHistoryStore) throws -> [URL] {
+        try stageReport(items, from: store, allowPartial: false).files
     }
 
     /// Removes files staged by earlier runs. Call at launch.

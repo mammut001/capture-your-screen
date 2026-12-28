@@ -488,7 +488,7 @@ struct ClipboardHistoryView: View {
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .padding(.horizontal, 8)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.04)))
-                .overlay(FileDragSource { stagedFiles(for: exportable) })
+                .overlay(FileDragSource { stagedFiles(for: exportable, allowPartial: true) })
             }
 
             if skipped > 0 {
@@ -565,21 +565,28 @@ struct ClipboardHistoryView: View {
     }
 
     private func copy(_ item: ClipboardItem) {
-        store.copy(item)
-        onCopied()
+        finishCopy(store.copy(item))
+    }
+
+    private func finishCopy(_ success: Bool) {
+        if success {
+            onCopied()
+        } else {
+            notice = Notice(message: "Could not copy. Check that the item is still available.")
+        }
     }
 
     private func copyAll(_ items: [ClipboardItem]) {
         let exportable = ClipboardExporter.exportable(items, in: store)
         guard !exportable.isEmpty else { return }
         if exportable.allSatisfy({ $0.kind != .image }) {
-            store.copy(text: exportable.compactMap(\.text).joined(separator: "\n"))
+            let texts = exportable.compactMap(\.text)
+            finishCopy(texts.count == exportable.count && store.copy(text: texts.joined(separator: "\n")))
         } else {
             let files = stagedFiles(for: exportable)
             guard !files.isEmpty else { return }
-            store.copy(files: files)
+            finishCopy(store.copy(files: files))
         }
-        onCopied()
     }
 
     private func delete(_ items: [ClipboardItem]) {
@@ -593,8 +600,17 @@ struct ClipboardHistoryView: View {
         revealed = revealed == item.id ? nil : item.id
     }
 
-    private func stagedFiles(for items: [ClipboardItem]) -> [URL] {
-        (try? ClipboardExporter.stage(items, from: store)) ?? []
+    private func stagedFiles(for items: [ClipboardItem], allowPartial: Bool = false) -> [URL] {
+        do {
+            let report = try ClipboardExporter.stageReport(items, from: store, allowPartial: allowPartial)
+            if !report.failures.isEmpty {
+                notice = Notice(message: "Prepared \(report.files.count) · \(report.failures.count) failed")
+            }
+            return report.files
+        } catch {
+            notice = Notice(message: "Could not prepare files. Check that the items are still available.")
+            return []
+        }
     }
 
     private func export(_ items: [ClipboardItem]) {
@@ -625,19 +641,22 @@ struct ClipboardHistoryView: View {
 
         let scoped = folder.startAccessingSecurityScopedResource()
         defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
-        do {
-            let files = try ClipboardExporter.export(exportable, from: store, to: folder)
-            guard !files.isEmpty else { return }
-            browser.selection = []
-            var message = files.count == 1 ? "Exported 1 item" : "Exported \(files.count) items"
-            if skipped > 0 { message += skipped == 1 ? " · 1 secret skipped" : " · \(skipped) secrets skipped" }
-            notice = Notice(message: message)
-            // The panel usually closes behind the open dialog; Finder is the confirmation.
-            NSWorkspace.shared.activateFileViewerSelecting(files)
-        } catch {
-            let alert = NSAlert(error: error)
+        var report = ClipboardExporter.exportReport(exportable, from: store, to: folder)
+        report.skipped += skipped
+        notice = Notice(message: report.summary)
+        if !report.failures.isEmpty || report.skipped > 0 {
+            // The menu has closed for the folder picker, so a toast alone isn't visible.
+            let alert = NSAlert()
+            alert.messageText = report.summary
+            alert.alertStyle = report.failures.isEmpty ? .informational : .warning
+            var details = report.failures.prefix(5).map { "\($0.name): \($0.error.localizedDescription)" }
+            if report.failures.count > 5 { details.append("And \(report.failures.count - 5) more failures.") }
+            if report.skipped > 0 { details.append("Masked entries are excluded from export.") }
+            alert.informativeText = details.joined(separator: "\n")
             alert.runModal()
         }
+        if report.failures.isEmpty { browser.selection = [] }
+        if !report.files.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(report.files) }
     }
 
     // MARK: Keyboard
@@ -784,9 +803,12 @@ private struct ClipboardImage: View {
         }
         .task(id: url) {
             let url = url, maxPixels = maxPixels
-            image = await Task.detached(priority: .userInitiated) {
+            image = nil
+            let decoded = await Task.detached(priority: .userInitiated) {
                 Self.decode(url, maxPixels: maxPixels)
             }.value
+            guard !Task.isCancelled else { return }
+            image = decoded
         }
     }
 
