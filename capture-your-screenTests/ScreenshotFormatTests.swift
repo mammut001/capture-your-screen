@@ -1,9 +1,60 @@
 import XCTest
 import AppKit
+import UniformTypeIdentifiers
+import Combine
 @testable import capture_your_screen
 
 @MainActor
 final class ScreenshotFormatTests: XCTestCase {
+    func testFailedPreviewCanRetryAfterImageIsRepaired() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ScreenshotStore(resolver: try makeResolver(for: root))
+        defer { store.stopWatchingScreenshotFolder() }
+        let folder = root.appendingPathComponent("2026-08-04")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("Screenshot_2026-08-04_09-00-00_001.png")
+        try Data().write(to: url)
+        await store.refreshHistory()
+        let id = try XCTUnwrap(store.screenshots.first?.id)
+        let failed = expectation(description: "Preview marked unavailable")
+        let failure = store.$failedThumbnailIDs.first { $0.contains(id) }.sink { _ in failed.fulfill() }
+        defer { failure.cancel() }
+        store.loadThumbnail(for: id)
+        await fulfillment(of: [failed], timeout: 3)
+
+        try XCTUnwrap(ScreenshotEncoding.pngData(from: makeSolidImage())).write(to: url)
+        let loaded = expectation(description: "Repaired preview loaded")
+        let success = store.$thumbnailsByID.first { $0[id] != nil }.sink { _ in loaded.fulfill() }
+        defer { success.cancel() }
+        store.loadThumbnail(for: id)
+        await fulfillment(of: [loaded], timeout: 3)
+        XCTAssertFalse(store.failedThumbnailIDs.contains(id))
+    }
+
+    func testHistoryCopyRejectsEmptyInvalidAndTruncatedImages() async throws {
+        let url = temporaryDirectory().appendingPathExtension("png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let png = try XCTUnwrap(ScreenshotEncoding.pngData(from: makeSolidImage()))
+        for data in [Data(), Data("not an image".utf8), Data(png.prefix(20))] {
+            try data.write(to: url)
+            let image = await MenuBarViewModel.loadImageDataFromDisk(at: url)
+            XCTAssertNil(image)
+        }
+    }
+
+    func testHistoryCopyUsesActualFormatAndPreservesOriginalBytes() async throws {
+        let url = temporaryDirectory().appendingPathExtension("png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        for format in SaveFormat.allCases {
+            let data = try XCTUnwrap(ScreenshotEncoding.data(from: makeSolidImage(), format: format))
+            try data.write(to: url)
+            let image = await MenuBarViewModel.loadImageDataFromDisk(at: url)
+            XCTAssertEqual(image?.data, data)
+            XCTAssertEqual(image?.type, format == .png ? UTType.png.identifier : UTType.jpeg.identifier)
+        }
+    }
+
     func testJPEGPreferenceWritesJPEGAndPublishesMatchingRecord() async throws {
         let root = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

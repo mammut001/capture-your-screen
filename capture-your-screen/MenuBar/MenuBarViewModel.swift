@@ -3,6 +3,7 @@ import Foundation
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
+import ImageIO
 
 @MainActor
 final class MenuBarViewModel: ObservableObject {
@@ -21,6 +22,7 @@ final class MenuBarViewModel: ObservableObject {
     @Published private(set) var permissionStatus: PermissionStatus = .notDetermined
     /// Mirrors store preview map so cards re-render without rebuilding day sections.
     @Published private(set) var thumbnailsByID: [String: NSImage] = [:]
+    @Published private(set) var failedThumbnailIDs: Set<String> = []
 
     private let captureCoordinator: CaptureCoordinator
     private let screenshotStore: ScreenshotStore
@@ -71,6 +73,7 @@ final class MenuBarViewModel: ObservableObject {
             }
             .store(in: &cancellables)
 
+        screenshotStore.$failedThumbnailIDs.assign(to: &$failedThumbnailIDs)
         screenshotStore.$thumbnailsByID
             .receive(on: RunLoop.main)
             .sink { [weak self] thumbs in
@@ -534,40 +537,43 @@ final class MenuBarViewModel: ObservableObject {
             return
         }
 
-        guard let data = await Self.loadImageDataFromDisk(at: url) else {
+        guard let image = await Self.loadImageDataFromDisk(at: url) else {
             showError("Could not copy — file not found or unreadable.")
             return
         }
 
-        guard writeImageDataToPasteboard(data, sourceURL: url) else {
+        guard writeImageDataToPasteboard(image.data, type: image.type) else {
             showError("Could not copy the screenshot to the clipboard.")
             return
         }
         showToast(.copiedScreenshot)
     }
 
-    nonisolated private static func loadImageDataFromDisk(at url: URL) async -> Data? {
+    nonisolated static func loadImageDataFromDisk(at url: URL) async -> (data: Data, type: String)? {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                guard FileManager.default.fileExists(atPath: url.path) else {
+                // Check the actual representation before replacing the pasteboard.
+                guard let data = try? Data(contentsOf: url),
+                      let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let type = CGImageSourceGetType(source) as String?,
+                      type == UTType.png.identifier || type == UTType.jpeg.identifier,
+                      CGImageSourceGetCount(source) > 0,
+                      CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
+                      CGImageSourceCreateImageAtIndex(source, 0, nil) != nil else {
                     continuation.resume(returning: nil)
                     return
                 }
-
-                continuation.resume(returning: try? Data(contentsOf: url))
+                continuation.resume(returning: (data, type))
             }
         }
     }
 
     @discardableResult
-    private func writeImageDataToPasteboard(_ data: Data, sourceURL: URL) -> Bool {
+    private func writeImageDataToPasteboard(_ data: Data, type: String) -> Bool {
         let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
         let item = NSPasteboardItem()
-        let pasteboardType: NSPasteboard.PasteboardType = sourceURL.pathExtension.lowercased() == "png"
-            ? .png
-            : NSPasteboard.PasteboardType("public.jpeg")
-        guard item.setData(data, forType: pasteboardType) else { return false }
+        guard item.setData(data, forType: NSPasteboard.PasteboardType(type)) else { return false }
+        pasteboard.clearContents()
         let ok = pasteboard.writeObjects([item])
         ClipboardHistoryStore.noteOwnWrite(pasteboard)
         return ok

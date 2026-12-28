@@ -556,6 +556,7 @@ struct MenuBarView: View {
         return ScreenshotTile(
             item: item,
             thumbnail: viewModel.thumbnail(for: item),
+            previewFailed: viewModel.failedThumbnailIDs.contains(item.id),
             isPinned: isPinned,
             isBatchMode: viewModel.isBatchMode,
             isSelected: viewModel.isBatchMode && viewModel.selectedForBatch.contains(item.id),
@@ -569,6 +570,9 @@ struct MenuBarView: View {
         .contextMenu {
             if !viewModel.isBatchMode {
                 Button("Copy") { viewModel.copyScreenshot(item) }
+                if viewModel.failedThumbnailIDs.contains(item.id) {
+                    Button("Retry Preview") { viewModel.loadThumbnailIfNeeded(for: item) }
+                }
                 Button("Open") { viewModel.openScreenshot(item) }
                 Button("Show in Finder") { viewModel.showInFinder(item) }
                 Button(isPinned ? "Unpin" : "Pin") { viewModel.togglePin(item.id) }

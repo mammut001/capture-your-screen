@@ -84,6 +84,7 @@ struct PanelFilterTab: View {
 struct ScreenshotTile: View {
     let item: ScreenshotHistoryItem
     let thumbnail: NSImage?
+    let previewFailed: Bool
     let isPinned: Bool
     let isBatchMode: Bool
     let isSelected: Bool
@@ -93,11 +94,12 @@ struct ScreenshotTile: View {
 
     @State private var hovering: Bool
 
-    init(item: ScreenshotHistoryItem, thumbnail: NSImage?, isPinned: Bool, isBatchMode: Bool, isSelected: Bool,
+    init(item: ScreenshotHistoryItem, thumbnail: NSImage?, previewFailed: Bool, isPinned: Bool, isBatchMode: Bool, isSelected: Bool,
          initiallyHovering: Bool = false,
          onCopy: @escaping () -> Void, onToggleSelection: @escaping () -> Void, onShowInFinder: @escaping () -> Void) {
         self.item = item
         self.thumbnail = thumbnail
+        self.previewFailed = previewFailed
         self.isPinned = isPinned
         self.isBatchMode = isBatchMode
         self.isSelected = isSelected
@@ -155,6 +157,12 @@ struct ScreenshotTile: View {
                     .scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                     .padding(6)
+            } else if previewFailed {
+                VStack(spacing: 6) {
+                    Image(systemName: "photo.badge.exclamationmark")
+                    Text("Preview unavailable").font(.caption)
+                }
+                .foregroundStyle(.secondary)
             } else {
                 ProgressView().controlSize(.small)
             }
