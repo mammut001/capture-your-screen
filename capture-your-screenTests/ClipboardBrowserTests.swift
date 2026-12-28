@@ -193,6 +193,19 @@ final class ClipboardBrowserTests: XCTestCase {
         XCTAssertNil(state.focusedItem(in: []))
     }
 
+    func testKeyboardNavigationContinuesFromTheLastToggledRow() {
+        let items = [item("a"), item("b"), item("c")]
+        var state = ClipboardBrowserState()
+        state.toggle(items[1].id)
+        XCTAssertEqual(state.focusedID, items[1].id)
+        state.moveFocus(by: 1, in: items)
+        XCTAssertEqual(state.focusedID, items[2].id)
+        XCTAssertEqual(state.selection, [items[1].id])
+        state.toggle(items[1].id)
+        XCTAssertEqual(state.focusedID, items[1].id)
+        XCTAssertTrue(state.selection.isEmpty)
+    }
+
     func testSelectionDropsRowsThatAreNoLongerVisible() {
         let items = [item("a"), item("b")]
         var state = ClipboardBrowserState()

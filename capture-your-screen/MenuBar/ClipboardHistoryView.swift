@@ -66,7 +66,6 @@ struct ClipboardHistoryView: View {
             revealed = nil
             removeKeyMonitor()
         }
-        .onChange(of: visibleItems.map(\.id)) { _, _ in browser.prune(to: visibleItems) }
     }
 
     // MARK: Data
@@ -78,10 +77,6 @@ struct ClipboardHistoryView: View {
     /// Listed entries in the order they appear on screen.
     private var visibleItems: [ClipboardItem] {
         sections.flatMap(\.items)
-    }
-
-    private var selectedItems: [ClipboardItem] {
-        visibleItems.filter { browser.selection.contains($0.id) }
     }
 
     // MARK: Banners and states
@@ -164,7 +159,7 @@ struct ClipboardHistoryView: View {
                 emptyState
             } else {
                 HStack(spacing: 14) {
-                    list(sections)
+                    list(sections, focusedID: browser.focusedItem(in: visible)?.id)
                         .frame(width: 224)
                     detail(visible)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -172,13 +167,16 @@ struct ClipboardHistoryView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: visible.map(\.id), initial: true) { _, _ in
+            browser.prune(to: visible)
+        }
         .overlay(alignment: .bottom) {
             if let notice { noticeView(notice) }
         }
     }
 
     private var emptyState: some View {
-        let searching = !query.isEmpty || filter != .all
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty || filter != .all
         return VStack(spacing: 10) {
             Image(systemName: searching ? "magnifyingglass" : "tray")
                 .font(.title2).foregroundColor(.secondary)
@@ -198,7 +196,7 @@ struct ClipboardHistoryView: View {
 
     // MARK: List
 
-    private func list(_ sections: [ClipboardSection]) -> some View {
+    private func list(_ sections: [ClipboardSection], focusedID: UUID?) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
@@ -210,7 +208,7 @@ struct ClipboardHistoryView: View {
                             .padding(.top, section.id == sections.first?.id ? 4 : 12)
                             .padding(.bottom, 3)
                         ForEach(section.items) { item in
-                            row(item)
+                            row(item, isFocused: focusedID == item.id)
                         }
                     }
                 }
@@ -223,11 +221,10 @@ struct ClipboardHistoryView: View {
 
     /// The selection circle only takes space under the pointer or while
     /// something is selected, so titles get the full row the rest of the time.
-    private func row(_ item: ClipboardItem) -> some View {
+    private func row(_ item: ClipboardItem, isFocused: Bool) -> some View {
         let isSelected = browser.selection.contains(item.id)
-        let isFocused = browser.selection.isEmpty && browser.focusedItem(in: visibleItems)?.id == item.id
         let showsCheckbox = hovered == item.id || !browser.selection.isEmpty
-        let fill: Color = isSelected || isFocused
+        let fill: Color = isSelected || (isFocused && browser.selection.isEmpty)
             ? Color.primary.opacity(0.07)
             : (hovered == item.id ? Color.primary.opacity(0.035) : .clear)
         return HStack(spacing: 0) {
@@ -255,12 +252,12 @@ struct ClipboardHistoryView: View {
             }
             .buttonStyle(.plain)
             .simultaneousGesture(TapGesture(count: 2).onEnded { copy(item) })
-            .accessibilityAction(named: isSelected ? "Deselect" : "Select") { browser.toggle(item.id) }
+            .accessibilityAction(named: isSelected ? "Deselect" : "Select") { toggleSelection(item) }
 
             if showsCheckbox {
                 Button {
                     leaveSearchField()
-                    browser.toggle(item.id)
+                    toggleSelection(item)
                 } label: {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 15))
@@ -276,6 +273,13 @@ struct ClipboardHistoryView: View {
         .padding(.leading, 5)
         .padding(.trailing, showsCheckbox ? 1 : 6)
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(fill))
+        .overlay {
+            if isFocused && !browser.selection.isEmpty {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(Color.accentColor, lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+        }
         .onHover { inside in
             if inside {
                 hovered = item.id
@@ -555,6 +559,11 @@ struct ClipboardHistoryView: View {
 
     // MARK: Actions
 
+    private func toggleSelection(_ item: ClipboardItem) {
+        revealed = nil
+        browser.toggle(item.id)
+    }
+
     private func copy(_ item: ClipboardItem) {
         store.copy(item)
         onCopied()
@@ -658,9 +667,9 @@ struct ClipboardHistoryView: View {
         if editor?.hasMarkedText() == true { return false }
         let typing = editor?.isEditable == true
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        let visible = visibleItems
-
         if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "e" {
+            let visible = visibleItems
+            let selectedItems = visible.filter { browser.selection.contains($0.id) }
             let targets = selectedItems.isEmpty ? browser.focusedItem(in: visible).map { [$0] } ?? [] : selectedItems
             guard !targets.isEmpty else { return false }
             export(targets)
@@ -669,18 +678,18 @@ struct ClipboardHistoryView: View {
         guard modifiers.isEmpty else { return false }
         switch event.keyCode {
         case 125, 126: // down, up
+            let visible = visibleItems
             guard !visible.isEmpty else { return false }
             revealed = nil
             browser.moveFocus(by: event.keyCode == 125 ? 1 : -1, in: visible)
             return true
         case 36, 76: // return, keypad enter
-            guard selectedItems.isEmpty, let item = browser.focusedItem(in: visible) else { return false }
+            guard browser.selection.isEmpty, let item = browser.focusedItem(in: visibleItems) else { return false }
             copy(item)
             return true
         case 49: // space
-            guard !typing, let item = browser.focusedItem(in: visible) else { return false }
-            browser.focusedID = item.id
-            browser.toggle(item.id)
+            guard !typing, let item = browser.focusedItem(in: visibleItems) else { return false }
+            toggleSelection(item)
             return true
         case 53: // escape
             guard !browser.selection.isEmpty else { return false }
