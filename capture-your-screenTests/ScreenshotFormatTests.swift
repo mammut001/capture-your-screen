@@ -1,9 +1,33 @@
 import XCTest
 import AppKit
+import UniformTypeIdentifiers
 @testable import capture_your_screen
 
 @MainActor
 final class ScreenshotFormatTests: XCTestCase {
+    func testHistoryCopyRejectsEmptyInvalidAndTruncatedImages() async throws {
+        let url = temporaryDirectory().appendingPathExtension("png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let png = try XCTUnwrap(ScreenshotEncoding.pngData(from: makeSolidImage()))
+        for data in [Data(), Data("not an image".utf8), Data(png.prefix(20))] {
+            try data.write(to: url)
+            let image = await MenuBarViewModel.loadImageDataFromDisk(at: url)
+            XCTAssertNil(image)
+        }
+    }
+
+    func testHistoryCopyUsesActualFormatAndPreservesOriginalBytes() async throws {
+        let url = temporaryDirectory().appendingPathExtension("png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        for format in SaveFormat.allCases {
+            let data = try XCTUnwrap(ScreenshotEncoding.data(from: makeSolidImage(), format: format))
+            try data.write(to: url)
+            let image = await MenuBarViewModel.loadImageDataFromDisk(at: url)
+            XCTAssertEqual(image?.data, data)
+            XCTAssertEqual(image?.type, format == .png ? UTType.png.identifier : UTType.jpeg.identifier)
+        }
+    }
+
     func testJPEGPreferenceWritesJPEGAndPublishesMatchingRecord() async throws {
         let root = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
