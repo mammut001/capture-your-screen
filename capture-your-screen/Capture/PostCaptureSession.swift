@@ -40,10 +40,16 @@ struct PostCaptureSession: Identifiable {
 
     /// Best-effort pixel dimensions (Retina-aware) for display in the UI.
     var pixelSize: CGSize {
-        if let rep = image.representations.first, rep.pixelsWide > 0, rep.pixelsHigh > 0 {
+        image.pixelDimensions
+    }
+}
+
+extension NSImage {
+    var pixelDimensions: CGSize {
+        if let rep = representations.first, rep.pixelsWide > 0, rep.pixelsHigh > 0 {
             return CGSize(width: rep.pixelsWide, height: rep.pixelsHigh)
         }
-        return image.size
+        return size
     }
 }
 

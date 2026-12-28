@@ -373,6 +373,21 @@ final class CaptureWindowSelectionTests: XCTestCase {
         XCTAssertLessThan(frame.midY, rect.minY)
     }
 
+    func testControlRowStaysOnScreenAtEdgesAndAvoidsTopInstructions() {
+        for rect in [
+            CGRect(x: 0, y: 200, width: 10, height: 10),
+            CGRect(x: 1430, y: 890, width: 10, height: 10),
+            CGRect(x: 100, y: 20, width: 500, height: 1200),
+            CGRect(x: 100, y: -500, width: 500, height: 1800),
+            screenFrame
+        ] {
+            let frame = SelectionOverlayLayout.actionControlsFrame(selectionRect: rect, canvasSize: screenFrame.size)
+            XCTAssertTrue(screenFrame.contains(frame))
+            XCTAssertGreaterThanOrEqual(frame.minY, 160)
+            XCTAssertGreaterThanOrEqual(frame.width, 300)
+        }
+    }
+
     func testOverlappingWindowsPickFrontmostByListOrder() {
         let back = candidate(id: 1, pid: 10, layer: 0, rect: CGRect(x: 50, y: 50, width: 600, height: 500), order: 1)
         let front = candidate(id: 2, pid: 20, layer: 0, rect: CGRect(x: 100, y: 100, width: 300, height: 250), order: 0)
@@ -575,7 +590,7 @@ final class CaptureWindowSelectionTests: XCTestCase {
             id: 2,
             pid: 20,
             layer: 0,
-            rect: CGRect(x: 80, y: 150, width: 220, height: 120),
+            rect: CGRect(x: 80, y: 150, width: chrome.maxX + 20 - 80, height: 120),
             order: 1
         )
         let candidates = [underButtons, front]

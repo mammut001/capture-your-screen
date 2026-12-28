@@ -194,26 +194,28 @@ enum CaptureWindowSelection {
 /// Layout helpers shared by the overlay and hit-testing (keep UI chrome out of
 /// window auto-select).
 enum SelectionOverlayLayout {
-    /// Approximate frame of the X / Quick Save / Confirm control cluster.
-    /// Coordinates match `SelectionOverlayView.actionButtons` positioning.
+    /// Keep the dimensions and actions in one row. The same frame protects
+    /// the path from the selection to the controls during hover snapping.
     static func actionControlsFrame(
-        selectionRect rect: CGRect,
+        selectionRect: CGRect,
         canvasSize: CGSize
     ) -> CGRect {
-        let barWidth: CGFloat = 220
-        let barHeight: CGFloat = 40
-        let centerX = min(max(rect.midX, 100), max(100, canvasSize.width - 100))
-        let centerY = rect.maxY + 50 <= canvasSize.height
-            ? rect.maxY + 30
-            : max(24, rect.minY - 30)
-        // Slightly padded so cursor can approach the buttons without snapping
-        // the highlight to whatever window sits underneath the chrome.
-        return CGRect(
-            x: centerX - barWidth / 2,
-            y: centerY - barHeight / 2,
-            width: barWidth,
-            height: barHeight
-        ).insetBy(dx: -10, dy: -10)
+        // A drag can continue onto another display. Anchor to the visible crop.
+        let rect = selectionRect.intersection(CGRect(origin: .zero, size: canvasSize))
+        let width = min(312, canvasSize.width)
+        let height: CGFloat = 60
+        let x = min(max(0, rect.midX - width / 2), canvasSize.width - width)
+        let y: CGFloat
+        if rect.maxY + height <= canvasSize.height {
+            y = rect.maxY
+        } else if rect.minY >= 160 + height {
+            // Leave the top instructions and shortcut visualizer unobstructed.
+            y = rect.minY - height
+        } else {
+            // A nearly full-screen selection has no space outside its border.
+            y = max(0, rect.maxY - height)
+        }
+        return CGRect(x: x, y: y, width: width, height: height)
     }
 }
 
