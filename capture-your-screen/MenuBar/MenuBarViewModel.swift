@@ -543,7 +543,7 @@ final class MenuBarViewModel: ObservableObject {
             showError("Could not copy the screenshot to the clipboard.")
             return
         }
-        showToast(.copied)
+        showToast(.copiedScreenshot)
     }
 
     nonisolated private static func loadImageDataFromDisk(at url: URL) async -> Data? {
@@ -573,7 +573,7 @@ final class MenuBarViewModel: ObservableObject {
         return ok
     }
 
-    func flashCopyToast() { showToast(.copied) }
+    func flashCopyToast() { showToast(.copiedClipboardContent) }
 
     private func showToast(_ toast: HistoryToast) {
         toastTask?.cancel()

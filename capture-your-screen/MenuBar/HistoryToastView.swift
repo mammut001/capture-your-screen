@@ -2,26 +2,29 @@ import SwiftUI
 import AppKit
 
 enum HistoryToast {
-    case copied
+    case copiedScreenshot
+    case copiedClipboardContent
     case movedToTrash(count: Int)
 
     var icon: String {
         switch self {
-        case .copied: return "doc.on.doc.fill"
+        case .copiedScreenshot: return "doc.on.doc.fill"
+        case .copiedClipboardContent: return "doc.on.clipboard.fill"
         case .movedToTrash: return "trash.fill"
         }
     }
 
     var title: String {
         switch self {
-        case .copied: return "Copied"
+        case .copiedScreenshot, .copiedClipboardContent: return "Copied"
         case .movedToTrash: return "Moved to Trash"
         }
     }
 
     var detail: String {
         switch self {
-        case .copied: return "Screenshot copied to clipboard"
+        case .copiedScreenshot: return "Screenshot copied to clipboard"
+        case .copiedClipboardContent: return "Ready to paste"
         case .movedToTrash(let count): return count == 1 ? "1 screenshot" : "\(count) screenshots"
         }
     }
